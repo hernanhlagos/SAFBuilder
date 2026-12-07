@@ -37,10 +37,21 @@ Java ni otras dependencias.
 
 1. Descomprima el `.zip` y arrastre `SAFBuilder.app` a la carpeta
    *Aplicaciones*.
-2. La primera vez, haga **clic derecho sobre la app → Abrir** y confirme con
-   **Abrir**. La app no está firmada por Apple, por lo que un doble clic
-   normal muestra el aviso "no se puede verificar el desarrollador". Este
-   paso solo se hace una vez.
+2. Ábrala con doble clic. La primera vez aparece el aviso *"No se abrió
+   SAFBuilder"*, porque la app no está firmada ni notarizada por Apple. Haga
+   clic en **Listo** (no en "Mover al basurero").
+3. Abra **Ajustes del Sistema → Privacidad y seguridad**, baje hasta el
+   mensaje sobre SAFBuilder y haga clic en **Abrir igualmente**. Confirme con
+   su contraseña si se la pide. Este paso solo se hace una vez.
+
+   También puede quitar la marca de cuarentena desde la Terminal:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/SAFBuilder.app
+   ```
+
+   El aviso solo aparece con la app descargada de internet. Una app compilada
+   en el mismo Mac no lo muestra.
 
 ### Windows
 

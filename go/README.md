@@ -62,10 +62,17 @@ SHOT=/tmp/gui.png go test ./cmd/safbuilder-gui -run Screenshot
 
 ## Release
 
-Push a tag `go-vX.Y.Z`. The workflow `.github/workflows/go-release.yml` runs
-the tests, cross-compiles the CLI for Linux, Windows and macOS, packages the
-desktop app on each OS (`fyne package`) and attaches everything to a GitHub
-release. The prefix `go-v` keeps it apart from the Java workflow (`v*`).
+Releases are automatic. When a change to `go/` reaches `master`, the workflow
+`.github/workflows/go-release.yml` reads `Version` from
+`cmd/safbuilder-gui/FyneApp.toml`. If there is no tag `go-v<Version>` yet, it
+runs the tests, cross-compiles the CLI for Linux, Windows and macOS, packages
+the desktop app on each OS (`fyne package`), creates the tag and attaches
+everything to a GitHub release with generated notes.
+
+To publish a new release, raise `Version` (and `Build`) in `FyneApp.toml` in
+the pull request. Merges that keep the same version only run the build.
+Pushing a tag `go-vX.Y.Z` by hand also publishes a release. The prefix `go-v`
+keeps these tags apart from the Java workflow (`v*`).
 
 To package the desktop app locally:
 

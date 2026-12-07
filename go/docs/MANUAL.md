@@ -28,8 +28,7 @@ Java ni otras dependencias.
 
 | Sistema | Archivo | Contenido |
 |---|---|---|
-| macOS Apple Silicon (M1 o posterior) | `SAFBuilder-X.Y.Z-macos-arm64.zip` | `SAFBuilder.app` |
-| macOS Intel | `SAFBuilder-X.Y.Z-macos-amd64.zip` | `SAFBuilder.app` |
+| macOS (Intel y Apple Silicon) | `SAFBuilder-X.Y.Z-macos-universal.zip` | `SAFBuilder.app` |
 | Windows | `SAFBuilder-X.Y.Z-windows-amd64.zip` | `SAFBuilder.exe` |
 | Linux | `SAFBuilder-X.Y.Z-linux-amd64.tar.xz` | programa e instalador |
 | Línea de comandos | `safbuilder-cli-X.Y.Z-<sistema>-<arquitectura>` | `safbuilder` / `safbuilder.exe` |

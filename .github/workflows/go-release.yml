@@ -114,12 +114,11 @@ jobs:
           - os: windows-latest
             target: windows
             arch: amd64
-          - os: macos-15
-            target: darwin
-            arch: arm64
+          # fyne package --release builds a universal app (Intel and Apple
+          # Silicon) on either Mac; the Intel runners are easier to get.
           - os: macos-15-intel
             target: darwin
-            arch: amd64
+            arch: universal
           - os: ubuntu-latest
             target: linux
             arch: amd64

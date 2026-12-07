@@ -7,6 +7,8 @@ writes the same files, byte for byte, as the Java version 2.0.0.
 No Java runtime is needed: each download is a single native program.
 
 **User manual (Spanish, with screenshots): [docs/MANUAL.md](docs/MANUAL.md).**
+**Step-by-step guide for non-technical users (Spanish, PDF):
+[docs/Guia-SAFBuilder-DSpace.pdf](docs/Guia-SAFBuilder-DSpace.pdf).**
 
 | Program | What it is | Size |
 |---|---|---|

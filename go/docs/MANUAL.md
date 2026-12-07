@@ -7,6 +7,9 @@ formato que DSpace usa para importar ítems en lote.
 Este manual cubre la aplicación de escritorio y la herramienta de línea de
 comandos de la versión Go, que no necesita tener Java instalado.
 
+> ¿Primera vez? La **[guía paso a paso en PDF](Guia-SAFBuilder-DSpace.pdf)**
+> explica en lenguaje simple cómo generar un paquete y cargarlo en DSpace.
+
 ## Contenido
 
 1. [Instalación](#1-instalación)

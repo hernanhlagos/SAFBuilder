@@ -66,6 +66,15 @@ func TestInitialState(t *testing.T) {
 	if u.outputName.Text != "SimpleArchiveFormat" || !u.zip.Checked {
 		t.Error("defaults not set")
 	}
+	if !u.dropZone.Visible() || u.previewCard.Visible() {
+		t.Error("empty state must show the drop zone, not the preview")
+	}
+	if u.progress.Visible() || u.details.Items[0].Open {
+		t.Error("progress and log must be hidden before a build")
+	}
+	if u.statusBg.StrokeWidth != 0 {
+		t.Error("neutral status must have no box")
+	}
 }
 
 func TestValidCSVEnablesRun(t *testing.T) {
@@ -76,14 +85,25 @@ func TestValidCSVEnablesRun(t *testing.T) {
 	if u.run.Disabled() {
 		t.Fatalf("run disabled; status = %q", u.status.Text)
 	}
-	if u.status.Importance != widget.SuccessImportance || !strings.HasPrefix(u.status.Text, "✓") {
-		t.Errorf("status = %q (%v)", u.status.Text, u.status.Importance)
+	if u.statusKind != widget.SuccessImportance || !strings.HasPrefix(u.status.Text, "✓") {
+		t.Errorf("status = %q (%v)", u.status.Text, u.statusKind)
 	}
 	if u.inputDir.Text != filepath.Dir(csv) || u.outputDir.Text != filepath.Dir(csv) {
 		t.Error("folders not filled from the CSV")
 	}
 	if len(u.tableData) != 2 || u.tableData[0][0] != "#" || u.tableData[1][1] != "a.pdf" {
 		t.Errorf("preview = %q", u.tableData)
+	}
+	if u.dropZone.Visible() || !u.previewCard.Visible() {
+		t.Error("a valid CSV must show the preview")
+	}
+	if u.statusBg.StrokeWidth == 0 || u.status.Importance != widget.MediumImportance {
+		t.Error("status must be dark text in a tinted box")
+	}
+	u.csvPath.SetText("")
+	u.validate()
+	if !u.dropZone.Visible() {
+		t.Error("clearing the CSV must bring back the drop zone")
 	}
 }
 
@@ -93,7 +113,7 @@ func TestWarningsKeepRunEnabled(t *testing.T) {
 	if u.run.Disabled() {
 		t.Fatal("warnings must not block the build")
 	}
-	if u.status.Importance != widget.WarningImportance || !strings.Contains(u.status.Text, "54 archivos faltantes") {
+	if u.statusKind != widget.WarningImportance || !strings.Contains(u.status.Text, "54 archivos faltantes") {
 		t.Errorf("status = %q", u.status.Text)
 	}
 	if len(u.tableData) != 57 {
@@ -140,8 +160,8 @@ func TestErrorsDisableRun(t *testing.T) {
 			if !u.run.Disabled() {
 				t.Errorf("run enabled; status = %q", u.status.Text)
 			}
-			if u.status.Importance != widget.DangerImportance || !strings.Contains(u.status.Text, "✗") {
-				t.Errorf("status = %q (%v)", u.status.Text, u.status.Importance)
+			if u.statusKind != widget.DangerImportance || !strings.Contains(u.status.Text, "✗") {
+				t.Errorf("status = %q (%v)", u.status.Text, u.statusKind)
 			}
 		})
 	}
@@ -260,8 +280,17 @@ func TestBuildEndToEnd(t *testing.T) {
 
 	u.buildDone = make(chan struct{})
 	u.runBuild()
+	if !u.progress.Visible() {
+		t.Error("progress hidden while building")
+	}
 	waitBuild(t, u)
 
+	if u.progress.Visible() || u.run.Text != "GENERAR PAQUETE SAF" {
+		t.Errorf("progress still shown after the build (button %q)", u.run.Text)
+	}
+	if !u.details.Items[0].Open {
+		t.Error("warnings must open the log")
+	}
 	for _, p := range []string{"Paquete/item_001/Alabama.pdf", "Paquete/item_056/dublin_core.xml", "Paquete.zip"} {
 		if _, err := os.Stat(filepath.Join(out, p)); err != nil {
 			t.Errorf("%s missing", p)
@@ -680,13 +709,13 @@ func TestForegroundRevalidates(t *testing.T) {
 	u, _ := newTestUI(t)
 	csv := writeCSV(t, "filename,dc.title\na.pdf,A\nb.pdf,B\n") // b.pdf missing
 	u.setCSV(csv)
-	if u.status.Importance != widget.WarningImportance {
+	if u.statusKind != widget.WarningImportance {
 		t.Fatalf("status = %q", u.status.Text)
 	}
 	// The user copies the missing file and comes back to the window.
 	os.WriteFile(filepath.Join(filepath.Dir(csv), "b.pdf"), []byte("B"), 0o644)
 	u.onForeground()
-	if u.status.Importance != widget.SuccessImportance {
+	if u.statusKind != widget.SuccessImportance {
 		t.Errorf("not revalidated: %q", u.status.Text)
 	}
 	// The preview follows a CSV edited outside the app.
@@ -725,7 +754,21 @@ func TestForegroundHookRegistered(t *testing.T) {
 		t.Fatal("no foreground hook registered")
 	}
 	hook()
-	if u.status.Importance != widget.SuccessImportance {
+	if u.statusKind != widget.SuccessImportance {
 		t.Errorf("hook not registered: %q", u.status.Text)
+	}
+}
+
+func TestCleanBuildKeepsLogClosed(t *testing.T) {
+	u, _ := newTestUI(t)
+	u.setCSV(writeCSV(t, "filename,dc.title\na.pdf,A\n"))
+	u.buildDone = make(chan struct{})
+	u.runBuild()
+	waitBuild(t, u)
+	if u.details.Items[0].Open {
+		t.Error("a build without warnings must leave the log closed")
+	}
+	if len(u.logLines) == 0 {
+		t.Error("the log must still be filled")
 	}
 }

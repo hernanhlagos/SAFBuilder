@@ -162,17 +162,18 @@ rechaza cualquier otra codificación.
 | **Resumen** (bajo el CSV) | De dónde se toman los archivos y qué carpeta se creará. |
 | **Validar** | Vuelve a revisar todo. |
 | **Opciones** (plegable) | Carpeta de archivos, carpeta destino, nombre de salida y ZIP. |
-| **Estado** | Resultado de la validación. |
-| **Vista previa del CSV** | El contenido de la planilla, fila por fila. |
-| **Log de ejecución** | Qué va haciendo SAFBuilder mientras genera el paquete. |
+| **Estado** | Resultado de la validación, en un recuadro de color. |
+| **Zona de arrastre / Vista previa del CSV** | Al inicio invita a arrastrar o seleccionar el CSV; luego muestra la planilla fila por fila. |
+| **Detalles del proceso** (plegable) | El registro de lo que hace SAFBuilder al generar. Se abre solo si hay advertencias o errores. |
 | **GENERAR PAQUETE SAF** | Se habilita solo cuando no hay errores. |
 
 ### Paso 1: elegir el CSV
 
 Tiene dos formas:
 
-- Haga clic en el botón de carpeta junto a **Archivo CSV**. Se abre el
-  diálogo de su sistema (Finder en macOS, el Explorador en Windows).
+- Haga clic en **Seleccionar archivo…** (o en el botón de carpeta junto a
+  **Archivo CSV**). Se abre el diálogo de su sistema (Finder en macOS, el
+  Explorador en Windows).
 - **Arrastre** el archivo `.csv` sobre la ventana.
 
 En la mayoría de los casos no hace falta nada más: los archivos se buscan en
@@ -210,7 +211,7 @@ próxima vez.
 
 SAFBuilder valida automáticamente al elegir el CSV, cada vez que cambia un
 campo y cada vez que vuelve a la ventana desde otro programa. El color del
-estado indica qué hacer:
+recuadro de estado indica qué hacer:
 
 | Color | Significado | ¿Se puede generar? |
 |---|---|---|
@@ -249,8 +250,8 @@ mano.
 
 ### Paso 3: generar el paquete
 
-Presione **GENERAR PAQUETE SAF**. Mientras trabaja, la barra muestra el
-avance y el formulario queda bloqueado:
+Presione **GENERAR PAQUETE SAF**. Mientras trabaja aparece una barra de
+avance, el botón muestra el porcentaje y el formulario queda bloqueado:
 
 ![Generando el paquete](img/06-generando.png)
 
@@ -264,13 +265,15 @@ SAFBuilder pregunta antes de reemplazarlo:
 
 ![Confirmación antes de reemplazar](img/08-confirmar-reemplazo.png)
 
-### Paso 4: revisar el log
+### Paso 4: revisar los detalles
 
-El log registra cada paso. Las líneas que empiezan con **`[!]`** son
-advertencias e indican la fila del CSV. La última línea resume cuántos ítems
-se generaron y cuántas advertencias hubo:
+**Detalles del proceso** registra cada paso. Si todo salió bien queda
+cerrado (puede abrirlo con un clic); si hubo advertencias o errores se abre
+solo. Las líneas que empiezan con **`[!]`** son advertencias e indican la
+fila del CSV. La última línea resume cuántos ítems se generaron y cuántas
+advertencias hubo:
 
-![Log con advertencias](img/09-log-advertencias.png)
+![Detalles del proceso con advertencias](img/09-log-advertencias.png)
 
 ---
 
@@ -466,7 +469,8 @@ anterior. La línea de comandos lo reemplaza directamente, pero solo si la
 carpeta contiene un paquete SAF.
 
 **¿Por qué una fila del CSV no tiene su `item_NNN`?**
-Porque estaba vacía o tuvo un error. El log indica qué pasó con esa fila.
+Porque estaba vacía o tuvo un error. **Detalles del proceso** indica qué
+pasó con esa fila.
 
 **¿Funciona con planillas grandes?**
 Sí. Se probó con 1.500 filas. El tiempo depende sobre todo del tamaño de los

@@ -4,6 +4,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"image/color"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
@@ -59,8 +62,13 @@ type ui struct {
 	summary                                  *widget.Label     // where files come from and what will be created
 	options                                  *widget.Accordion // folders, name and ZIP; closed by default
 	status                                   *widget.Label
+	statusKind                               widget.Importance // success, warning, danger or medium (neutral)
+	statusBg                                 *canvas.Rectangle // tinted box behind the status
 	statusScroll                             *container.Scroll
-	progress                                 *widget.ProgressBar
+	progress                                 *widget.ProgressBar // only shown while building
+	details                                  *widget.Accordion   // the log; closed unless something needs a look
+	previewCard                              *widget.Card
+	dropZone                                 fyne.CanvasObject // shown instead of the preview when there is none
 	run                                      *widget.Button
 	editable                                 []fyne.Disableable
 
@@ -117,6 +125,7 @@ func (u *ui) build() fyne.CanvasObject {
 	browseIn := browse(func() { u.browseDir(u.inputDir, "Seleccione la carpeta de archivos") })
 	browseOut := browse(func() { u.browseDir(u.outputDir, "Seleccione la carpeta de destino") })
 	validate := widget.NewButtonWithIcon("Validar", theme.ViewRefreshIcon(), u.validate)
+	pickCSV := widget.NewButtonWithIcon("Seleccionar archivo…", theme.FolderOpenIcon(), u.browseCSV)
 
 	// Only the CSV is always visible: in most batches the files and the
 	// package go in the CSV's folder, so the rest lives under "Opciones".
@@ -129,7 +138,7 @@ func (u *ui) build() fyne.CanvasObject {
 		widget.NewLabel("Nombre salida:"), u.outputName, layout.NewSpacer(),
 	)
 	u.options = widget.NewAccordion(widget.NewAccordionItem("Opciones", container.NewVBox(optionsForm, u.zip)))
-	u.editable = []fyne.Disableable{u.csvPath, u.inputDir, u.outputDir, u.outputName, u.zip, browseCSV, browseIn, browseOut, validate}
+	u.editable = []fyne.Disableable{u.csvPath, u.inputDir, u.outputDir, u.outputName, u.zip, browseCSV, browseIn, browseOut, validate, pickCSV}
 
 	// Files added in Finder/Explorer while the app was in the background
 	// are picked up as soon as the user comes back.
@@ -171,26 +180,33 @@ func (u *ui) build() fyne.CanvasObject {
 		func(i widget.ListItemID, o fyne.CanvasObject) { o.(*widget.Label).SetText(u.logLines[i]) },
 	)
 
-	split := container.NewVSplit(
-		widget.NewCard("", "Vista previa del CSV", u.table),
-		widget.NewCard("", "Log de ejecución", u.logList),
-	)
-	split.SetOffset(0.55)
+	// The preview takes all the room left; until there is a CSV to show,
+	// a drop zone says what to do first.
+	u.previewCard = widget.NewCard("", "Vista previa del CSV", u.table)
+	u.dropZone = newDropZone(pickCSV)
+	u.updatePreview()
+
+	// Most users never need the log: it stays closed and opens by itself
+	// when the build reports a warning or an error.
+	u.details = widget.NewAccordion(widget.NewAccordionItem("Detalles del proceso", withMinHeight(u.logList, 160)))
 
 	u.progress = widget.NewProgressBar()
 	u.progress.Max = 100
+	u.progress.Hide()
 	u.run = widget.NewButtonWithIcon("GENERAR PAQUETE SAF", theme.MediaPlayIcon(), u.runBuild)
 	u.run.Importance = widget.HighImportance
 
 	// The status can run to several wrapped lines: give it a fixed height
 	// and let it scroll, so it never overlaps the preview below.
 	u.statusScroll = container.NewVScroll(u.status)
-	u.statusScroll.SetMinSize(fyne.NewSize(0, 96))
+	u.statusBg = canvas.NewRectangle(color.Transparent)
+	u.statusBg.CornerRadius = theme.InputRadiusSize()
 	summaryRow := container.NewBorder(nil, nil, nil, container.NewVBox(validate), u.summary)
-	top := container.NewVBox(form, summaryRow, u.options, u.statusScroll)
-	bottom := container.NewVBox(u.progress, u.run)
+	top := container.NewVBox(form, summaryRow, u.options, container.NewStack(u.statusBg, u.statusScroll))
+	bottom := container.NewVBox(u.details, u.progress, u.run)
 	u.setStatus("Seleccione un archivo CSV para comenzar.", widget.MediumImportance, false)
-	return container.NewPadded(container.NewBorder(top, bottom, nil, nil, split))
+	center := container.NewStack(u.previewCard, u.dropZone)
+	return container.NewPadded(container.NewBorder(top, bottom, nil, nil, center))
 }
 
 // restore fills the form from the last session.
@@ -498,11 +514,17 @@ func summaryText(cfg saf.Config) string {
 	return "Archivos: " + files + "\n" + out
 }
 
+// setStatus shows the validation result. The text keeps the theme's
+// normal color (bright green or orange on white is hard to read); the kind
+// of message is told by the icon and the tinted box around it.
 func (u *ui) setStatus(text string, imp widget.Importance, canRun bool) {
 	u.status.SetText(noCR(text))
-	u.status.Importance = imp
-	u.status.Refresh()
+	u.statusKind = imp
+	if u.statusBg != nil {
+		u.paintStatus()
+	}
 	if u.statusScroll != nil {
+		u.fitStatus()
 		u.statusScroll.ScrollToTop()
 	}
 	u.canRun = canRun
@@ -513,10 +535,104 @@ func (u *ui) setStatus(text string, imp widget.Importance, canRun bool) {
 	}
 }
 
+// paintStatus tints the box behind the status after its kind.
+func (u *ui) paintStatus() {
+	name := fyne.ThemeColorName("")
+	switch u.statusKind {
+	case widget.SuccessImportance:
+		name = theme.ColorNameSuccess
+	case widget.WarningImportance:
+		name = theme.ColorNameWarning
+	case widget.DangerImportance:
+		name = theme.ColorNameError
+	}
+	if name == "" {
+		u.statusBg.FillColor = color.Transparent
+		u.statusBg.StrokeWidth = 0
+	} else {
+		c := u.themeColor(name)
+		u.statusBg.FillColor = withAlpha(c, 0x24)
+		u.statusBg.StrokeColor = withAlpha(c, 0xb0)
+		u.statusBg.StrokeWidth = 1
+	}
+	u.statusBg.Refresh()
+}
+
+func (u *ui) themeColor(n fyne.ThemeColorName) color.Color {
+	s := u.app.Settings()
+	return s.Theme().Color(n, s.ThemeVariant())
+}
+
+func withAlpha(c color.Color, a uint8) color.Color {
+	n := color.NRGBAModel.Convert(c).(color.NRGBA)
+	n.A = a
+	return n
+}
+
+// fitStatus sizes the status box to its text, up to five lines; longer
+// messages scroll inside it.
+func (u *ui) fitStatus() {
+	width := u.statusScroll.Size().Width
+	if width <= 0 {
+		width = 860 // before the first layout: about the default window
+	}
+	width -= 2 * theme.InnerPadding()
+	size, style := theme.TextSize(), u.status.TextStyle
+	lineH := fyne.MeasureText("Ág", size, style).Height
+	lines := 0
+	for _, l := range strings.Split(u.status.Text, "\n") {
+		w := fyne.MeasureText(l, size, style).Width
+		lines += max(1, int(math.Ceil(float64(w/width))))
+	}
+	lines = min(lines, 5)
+	h := float32(lines)*lineH + float32(lines-1)*theme.LineSpacing() + 2*theme.InnerPadding()
+	u.statusScroll.SetMinSize(fyne.NewSize(0, h))
+}
+
+// updatePreview shows the table when it has rows, else the drop zone.
+func (u *ui) updatePreview() {
+	if u.previewCard == nil {
+		return
+	}
+	if len(u.tableData) == 0 {
+		u.previewCard.Hide()
+		u.dropZone.Show()
+	} else {
+		u.dropZone.Hide()
+		u.previewCard.Show()
+	}
+}
+
+// newDropZone is the empty state: a framed area inviting to drop the CSV
+// (the whole window accepts drops) or to pick it.
+func newDropZone(pick *widget.Button) fyne.CanvasObject {
+	frame := canvas.NewRectangle(color.Transparent)
+	frame.StrokeColor = theme.Color(theme.ColorNameInputBorder)
+	frame.StrokeWidth = 2
+	frame.CornerRadius = 2 * theme.InputRadiusSize()
+	icon := widget.NewIcon(theme.FileTextIcon())
+	title := widget.NewLabelWithStyle("Arrastre aquí el CSV de metadatos", fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+	or := widget.NewLabelWithStyle("o", fyne.TextAlignCenter, fyne.TextStyle{})
+	hint := widget.NewLabelWithStyle("Por defecto, los archivos (PDF, imágenes…) se buscan en la carpeta del CSV.", fyne.TextAlignCenter, fyne.TextStyle{Italic: true})
+	body := container.NewVBox(
+		container.NewCenter(container.NewGridWrap(fyne.NewSize(64, 64), icon)),
+		title, or, container.NewCenter(pick), hint,
+	)
+	return container.NewStack(frame, container.NewCenter(body))
+}
+
+// withMinHeight keeps obj at least h tall (a List alone has almost none).
+func withMinHeight(obj fyne.CanvasObject, h float32) fyne.CanvasObject {
+	spacer := canvas.NewRectangle(color.Transparent)
+	spacer.SetMinSize(fyne.NewSize(0, h))
+	return container.NewStack(spacer, obj)
+}
+
 func (u *ui) clearPreview() {
 	u.tableData = nil
 	u.previewKey = ""
 	u.table.Refresh()
+	u.updatePreview()
 }
 
 // loadPreview shows the CSV in the table, unless that exact file version is
@@ -548,6 +664,7 @@ func (u *ui) loadPreview(path string) {
 	}
 	u.tableData = rows
 	u.previewKey = key
+	u.updatePreview()
 	u.table.ScrollToTop()
 	u.table.Refresh()
 }
@@ -555,6 +672,9 @@ func (u *ui) loadPreview(path string) {
 // --- build -------------------------------------------------------------------------
 
 func (u *ui) appendLog(line string) {
+	if strings.Contains(line, "[!]") || strings.Contains(line, "[X]") {
+		u.details.Open(0) // something to look at
+	}
 	u.logLines = append(u.logLines, oneLine(line))
 	u.logList.Refresh()
 	u.logList.ScrollToBottom()
@@ -597,6 +717,7 @@ func (u *ui) startBuild(cfg saf.Config) {
 	u.setBuilding(true)
 	u.logLines = nil
 	u.logList.Refresh()
+	u.details.CloseAll()
 	u.progress.SetValue(0)
 
 	l := &guiListener{u: u}
@@ -641,8 +762,10 @@ func (u *ui) setBuilding(on bool) {
 	if on {
 		u.run.Disable()
 		u.run.SetText("Generando…")
+		u.progress.Show()
 	} else {
 		u.run.SetText("GENERAR PAQUETE SAF")
+		u.progress.Hide()
 	}
 }
 
@@ -652,7 +775,7 @@ func (u *ui) showSuccess(res saf.Result) {
 		msg += "\nZIP: " + res.ZipFile
 	}
 	if n := len(res.Warnings); n > 0 {
-		msg += fmt.Sprintf("\n\n⚠ %d advertencias: revise el log.", n)
+		msg += fmt.Sprintf("\n\n⚠ %d advertencias: revise «Detalles del proceso».", n)
 	}
 	body := widget.NewLabel(msg)
 	body.Wrapping = fyne.TextWrapWord
@@ -686,6 +809,7 @@ type guiListener struct {
 func (g *guiListener) OnProgress(msg string, pct int) {
 	fyne.DoAndWait(func() {
 		g.u.progress.SetValue(float64(pct))
+		g.u.run.SetText(fmt.Sprintf("Generando… %d %%", pct))
 		g.u.appendLog(" - " + msg)
 	})
 }

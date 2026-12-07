@@ -220,15 +220,46 @@ recuadro de estado indica qué hacer:
 | Rojo ✗ | Hay un error que impide generar | No |
 
 **Todo correcto.** La planilla es UTF-8, tiene columna de archivos, columnas
-de metadatos y todos los archivos referenciados existen:
+de metadatos que DSpace reconoce, fechas en formato `AAAA-MM-DD` y todos los
+archivos referenciados existen:
 
 ![CSV válido, estado en verde](img/02-csv-valido.png)
 
 **Con advertencias.** Se puede generar, pero revise el aviso. En este ejemplo
-faltan tres PDF (esos ítems se crearán sin archivo) y la columna `notas` se
-ignorará porque no es un metadato:
+faltan tres PDF (esos ítems se crearán sin archivo), la columna `notas` se
+ignorará porque no es un metadato y las fechas están escritas como
+`12/14/1819`:
 
 ![CSV con advertencias, estado en naranja](img/03-advertencias.png)
+
+#### Celdas marcadas en la vista previa
+
+La vista previa marca dónde está cada problema:
+
+- **Fondo ámbar:** la celda o el encabezado tiene una advertencia.
+- **⚠ junto al número de fila:** esa fila tiene al menos una advertencia
+  (útil cuando la celda marcada queda fuera de la vista).
+- **Texto gris:** columnas que se ignorarán y filas vacías que se omitirán.
+
+Haga clic en cualquier celda para ver, bajo la tabla, su contenido completo
+y el problema encontrado. Un clic en el número de fila resume todos los
+problemas de esa fila:
+
+![Celda marcada: falta Ohio.pdf](img/11-celda-marcada.png)
+
+Qué se revisa en cada lugar:
+
+| Dónde | Qué se marca |
+|---|---|
+| Encabezado | Términos `dc.*` que DSpace no trae por defecto (`dc.titel`, `dc.date.issud`, `dc.coverage` sin calificador), encabezados repetidos y columnas que se ignorarán. |
+| Columna de archivos | Archivos que no están en la carpeta, el mismo archivo dos veces en una celda y rutas que salen de la carpeta (`../`). |
+| `dc.title` | Filas sin título. |
+| `dc.date.*` | Fechas que no están en formato `AAAA-MM-DD` (también se aceptan `AAAA` y `AAAA-MM`). DSpace no puede ordenar ni filtrar por ellas. |
+| Fila completa | Filas vacías. |
+
+Si su repositorio tiene campos propios registrados en DSpace, la advertencia
+sobre un término `dc.*` desconocido se puede ignorar. Los esquemas que no son
+`dc` (por ejemplo `dcterms.*` o `local.*`) no se revisan.
 
 **Error: el CSV no es UTF-8.** El botón de generar queda deshabilitado. Vuelva
 a guardar el archivo como se explica en

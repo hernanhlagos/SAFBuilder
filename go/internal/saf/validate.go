@@ -15,6 +15,7 @@ type Validation struct {
 	BlankRows      int      // rows with no value at all (skipped by Build)
 	IgnoredColumns []string // headers Build does not use
 	MissingFiles   []string // referenced in the CSV but absent from the input folder
+	Issues         []Issue  // problems tied to a header, row or cell
 	Errors         []string // block the build
 	Warnings       []string // the build can run, but the user should look
 }
@@ -54,8 +55,10 @@ func ValidateCSV(path, inputDir string) Validation {
 	v.Rows = len(data.Rows)
 
 	hasFile, hasMeta := false, false
-	for _, h := range data.Headers {
-		switch classifyColumn(h) {
+	kinds := make([]columnKind, len(data.Headers))
+	for j, h := range data.Headers {
+		kinds[j] = classifyColumn(h)
+		switch kinds[j] {
 		case colFile, colFileWithParams, colFilegroup:
 			hasFile = true
 		case colMetadata:
@@ -66,6 +69,7 @@ func ValidateCSV(path, inputDir string) Validation {
 				name = "(sin nombre)"
 			}
 			v.IgnoredColumns = append(v.IgnoredColumns, name)
+			v.Issues = append(v.Issues, Issue{HeaderRow, j, SeverityInfo, "Columna ignorada: no es un metadato schema.elemento (ej. dc.title) ni una columna de archivos."})
 		}
 	}
 	if !hasFile {
@@ -78,11 +82,8 @@ func ValidateCSV(path, inputDir string) Validation {
 		v.Warnings = append(v.Warnings, fmt.Sprintf("Columnas que se ignorarán (no son metadatos schema.elemento): %s.", listNames(v.IgnoredColumns)))
 	}
 
-	for _, row := range data.Rows {
-		if isBlankRow(row) {
-			v.BlankRows++
-		}
-	}
+	v.checkHeaders(data, kinds)
+	v.checkRows(data, kinds)
 	switch {
 	case v.Rows == 0:
 		v.Warnings = append(v.Warnings, "El CSV está vacío (solo tiene encabezados).")
@@ -97,48 +98,8 @@ func ValidateCSV(path, inputDir string) Validation {
 		v.Errors = append(v.Errors, "La carpeta de archivos no existe: "+inputDir)
 		return v
 	}
-	v.MissingFiles = missingFiles(data, inputDir)
-	if n := len(v.MissingFiles); n > 0 {
-		v.Warnings = append(v.Warnings, fmt.Sprintf("%d archivos referenciados no están en %s: %s. Esos ítems se generarán sin ese archivo.", n, inputDir, listNames(v.MissingFiles)))
-	}
+	v.checkFiles(data, kinds, inputDir)
 	return v
-}
-
-// missingFiles lists, once each and in CSV order, the files named in
-// filename/bitstream/filegroup cells that do not exist in inputDir.
-func missingFiles(data *CSVData, inputDir string) []string {
-	kinds := make([]columnKind, len(data.Headers))
-	for i, h := range data.Headers {
-		kinds[i] = classifyColumn(h)
-	}
-	seen := map[string]bool{}
-	var missing []string
-	check := func(name string) {
-		if name == "" || seen[name] {
-			return
-		}
-		seen[name] = true
-		if info, err := os.Stat(filepath.Join(inputDir, name)); err != nil || !info.Mode().IsRegular() {
-			missing = append(missing, name)
-		}
-	}
-	for _, row := range data.Rows {
-		for j, value := range row {
-			if j >= len(kinds) || strings.TrimSpace(value) == "" {
-				continue
-			}
-			switch kinds[j] {
-			case colFile, colFileWithParams:
-				for _, entry := range strings.Split(value, separator) {
-					name, _, _ := strings.Cut(strings.TrimSpace(entry), "__")
-					check(strings.TrimSpace(name))
-				}
-			case colFilegroup:
-				check(strings.TrimSpace(value))
-			}
-		}
-	}
-	return missing
 }
 
 func listNames(names []string) string {

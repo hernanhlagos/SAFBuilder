@@ -19,8 +19,9 @@ func hasMsg(list []string, sub string) bool {
 func TestValidateSamples(t *testing.T) {
 	dir := copySamples(t)
 	v := ValidateCSV(filepath.Join(dir, "AAA_batch-metadata.csv"), "")
-	if !v.Valid() || v.Rows != 56 || len(v.Headers) != 6 || len(v.Warnings) != 0 || v.Charset != "UTF-8" {
-		t.Errorf("valid sample: %+v", v)
+	// The sample dates are M/D/YYYY: the only warning.
+	if !v.Valid() || v.Rows != 56 || len(v.Headers) != 6 || len(v.Warnings) != 1 || !hasMsg(v.Warnings, "50 fechas") || v.Charset != "UTF-8" {
+		t.Errorf("valid sample: %v", v.Warnings)
 	}
 	v = ValidateCSV(filepath.Join(dir, "AAA_batch-metadata_8859.csv"), "")
 	if v.Valid() || v.Charset == "UTF-8" || !hasMsg(v.Errors, "NO es UTF-8") {

@@ -73,8 +73,11 @@ type ui struct {
 	editable                                 []fyne.Disableable
 
 	table       *widget.Table
-	tableData   [][]string // row 0 = headers
-	previewKey  string     // path + mod time of the CSV shown in the table
+	tableData   [][]string             // row 0 = headers
+	issues      map[[2]int][]saf.Issue // by {Row, Col} as saf reports them
+	rowWarned   map[int]bool           // data rows with at least one warning
+	cellInfo    *widget.Label          // under the table: the clicked cell in full
+	previewKey  string                 // path + mod time of the CSV shown in the table
 	logList     *widget.List
 	logLines    []string
 	validateDue *time.Timer
@@ -155,19 +158,14 @@ func (u *ui) build() fyne.CanvasObject {
 			// The template text gives cells a sensible default width.
 			l := widget.NewLabel("Texto de ejemplo")
 			l.Truncation = fyne.TextTruncateEllipsis
-			return l
+			return container.NewStack(canvas.NewRectangle(color.Transparent), l)
 		},
-		func(id widget.TableCellID, o fyne.CanvasObject) {
-			l := o.(*widget.Label)
-			row := u.tableData[id.Row]
-			text := ""
-			if id.Col < len(row) {
-				text = row[id.Col]
-			}
-			l.TextStyle = fyne.TextStyle{Bold: id.Row == 0}
-			l.SetText(oneLine(text))
-		},
+		u.updateCell,
 	)
+	u.table.OnSelected = u.showCell
+	u.cellInfo = widget.NewLabel("")
+	u.cellInfo.Wrapping = fyne.TextWrapWord
+	u.cellInfo.TextStyle = fyne.TextStyle{Italic: true}
 
 	u.logList = widget.NewList(
 		func() int { return len(u.logLines) },
@@ -182,7 +180,7 @@ func (u *ui) build() fyne.CanvasObject {
 
 	// The preview takes all the room left; until there is a CSV to show,
 	// a drop zone says what to do first.
-	u.previewCard = widget.NewCard("", "Vista previa del CSV", u.table)
+	u.previewCard = widget.NewCard("", "Vista previa del CSV", container.NewBorder(nil, u.cellInfo, nil, nil, u.table))
 	u.dropZone = newDropZone(pickCSV)
 	u.updatePreview()
 
@@ -439,6 +437,10 @@ func (u *ui) validate() {
 	for _, w := range v.Warnings {
 		lines = append(lines, "⚠ "+w)
 	}
+	u.setIssues(v.Issues)
+	if len(u.rowWarned) > 0 || u.headerWarned() {
+		lines = append(lines, "ℹ Las celdas marcadas en la vista previa muestran dónde; haga clic en una para ver el detalle.")
+	}
 
 	// Output folder: name, safety and whether it will be replaced.
 	norm, err := cfg.Normalize()
@@ -631,6 +633,7 @@ func withMinHeight(obj fyne.CanvasObject, h float32) fyne.CanvasObject {
 func (u *ui) clearPreview() {
 	u.tableData = nil
 	u.previewKey = ""
+	u.issues, u.rowWarned = nil, nil
 	u.table.Refresh()
 	u.updatePreview()
 }
@@ -664,9 +667,146 @@ func (u *ui) loadPreview(path string) {
 	}
 	u.tableData = rows
 	u.previewKey = key
+	u.table.UnselectAll()
+	u.cellInfo.SetText(cellHint)
 	u.updatePreview()
 	u.table.ScrollToTop()
 	u.table.Refresh()
+}
+
+// --- marked cells -----------------------------------------------------------------
+
+const cellHint = "Haga clic en una celda para ver su contenido completo y, si está marcada, el problema."
+
+// setIssues keeps the validation issues for the table to mark.
+func (u *ui) setIssues(list []saf.Issue) {
+	u.issues = map[[2]int][]saf.Issue{}
+	u.rowWarned = map[int]bool{}
+	for _, is := range list {
+		k := [2]int{is.Row, is.Col}
+		u.issues[k] = append(u.issues[k], is)
+		if is.Severity == saf.SeverityWarning && is.Row != saf.HeaderRow {
+			u.rowWarned[is.Row] = true
+		}
+	}
+	u.table.Refresh()
+}
+
+func (u *ui) headerWarned() bool {
+	for k, list := range u.issues {
+		if k[0] == saf.HeaderRow && worst(list) == saf.SeverityWarning {
+			return true
+		}
+	}
+	return false
+}
+
+// issuesAt returns what applies to a table cell: its own issues, its row's
+// (blank row) and, below the header, its column's when the column is
+// ignored. Table row 0 is the header and column 0 the row number.
+func (u *ui) issuesAt(row, col int) []saf.Issue {
+	if u.issues == nil {
+		return nil
+	}
+	r, c := row-1, col-1
+	if row == 0 {
+		r = saf.HeaderRow
+	}
+	var out []saf.Issue
+	if col == 0 {
+		if row > 0 {
+			// The row number sums up its row, left to right.
+			for c := saf.WholeRow; c < len(u.tableData[0]); c++ {
+				out = append(out, u.issues[[2]int{r, c}]...)
+			}
+		}
+		return out
+	}
+	out = append(out, u.issues[[2]int{r, c}]...)
+	if row > 0 {
+		out = append(out, u.issues[[2]int{r, saf.WholeRow}]...)
+		for _, is := range u.issues[[2]int{saf.HeaderRow, c}] {
+			if is.Severity == saf.SeverityInfo {
+				out = append(out, is)
+			}
+		}
+	}
+	return out
+}
+
+func worst(list []saf.Issue) saf.Severity {
+	s := saf.SeverityInfo
+	for _, is := range list {
+		s = max(s, is.Severity)
+	}
+	return s
+}
+
+// updateCell draws one table cell: amber behind warnings, grey for what
+// the build leaves out, and a ⚠ before a marked header or row number.
+func (u *ui) updateCell(id widget.TableCellID, o fyne.CanvasObject) {
+	st := o.(*fyne.Container)
+	bg, l := st.Objects[0].(*canvas.Rectangle), st.Objects[1].(*widget.Label)
+	row := u.tableData[id.Row]
+	text := ""
+	if id.Col < len(row) {
+		text = oneLine(row[id.Col])
+	}
+	l.TextStyle = fyne.TextStyle{Bold: id.Row == 0}
+	l.Importance = widget.MediumImportance
+	bg.FillColor = color.Transparent
+
+	list := u.issuesAt(id.Row, id.Col)
+	switch {
+	case id.Col == 0 && id.Row > 0 && u.rowWarned[id.Row-1]:
+		text = "⚠ " + text
+	case len(list) > 0 && id.Col > 0 && worst(list) == saf.SeverityWarning:
+		bg.FillColor = withAlpha(u.themeColor(theme.ColorNameWarning), 0x50)
+		if id.Row == 0 {
+			text = "⚠ " + text
+		}
+	case len(list) > 0:
+		bg.FillColor = withAlpha(u.themeColor(theme.ColorNameDisabled), 0x28)
+		l.Importance = widget.LowImportance
+	}
+	bg.Refresh()
+	l.SetText(text)
+}
+
+// showCell writes the clicked cell in full under the table, with the
+// problems found there.
+func (u *ui) showCell(id widget.TableCellID) {
+	if id.Row >= len(u.tableData) {
+		return
+	}
+	header := ""
+	if id.Col < len(u.tableData[0]) {
+		header = u.tableData[0][id.Col]
+	}
+	var where string
+	switch {
+	case id.Row == 0:
+		where = fmt.Sprintf("Columna %d: %s", id.Col, header)
+	case id.Col == 0:
+		where = fmt.Sprintf("Fila %d", id.Row)
+	default:
+		value := ""
+		if row := u.tableData[id.Row]; id.Col < len(row) {
+			value = row[id.Col]
+		}
+		if value == "" {
+			value = "(vacía)"
+		}
+		where = fmt.Sprintf("Fila %d · %s: %s", id.Row, header, value)
+	}
+	for _, is := range u.issuesAt(id.Row, id.Col) {
+		mark := "⚠ "
+		if is.Severity == saf.SeverityInfo {
+			mark = "ℹ "
+		}
+		where += "\n" + mark + is.Msg
+	}
+	u.cellInfo.SetText(noCR(where))
 }
 
 // --- build -------------------------------------------------------------------------

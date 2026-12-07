@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 )
 
 // TestScreenshots renders the window in each state the user manual shows
@@ -33,6 +36,7 @@ func TestScreenshots(t *testing.T) {
 	os.RemoveAll(root)
 	t.Cleanup(func() { os.RemoveAll(root) })
 	tesis := demoFolder(t, filepath.Join(root, "Tesis2024"), "AAA_batch-metadata.csv", "metadatos.csv", nil)
+	isoDates(t, tesis) // a clean batch; Revistas keeps the sample's M/D/YYYY dates
 	revistas := demoFolder(t, filepath.Join(root, "Revistas"), "AAA_batch-metadata.csv", "metadatos.csv",
 		[]string{"Texas.pdf", "Utah.pdf", "Ohio.pdf"})
 	addColumn(t, revistas, "notas", "revisar")
@@ -74,6 +78,12 @@ func TestScreenshots(t *testing.T) {
 	shot("02-csv-valido", func(u *ui, w fyne.Window) { u.setCSV(tesis) })
 
 	shot("03-advertencias", func(u *ui, w fyne.Window) { u.setCSV(revistas) })
+
+	shot("11-celda-marcada", func(u *ui, w fyne.Window) {
+		u.setCSV(revistas)
+		u.table.Select(widget.TableCellID{Row: 39, Col: 1})   // Ohio.pdf, missing
+		u.table.ScrollTo(widget.TableCellID{Row: 45, Col: 0}) // Ohio mid-view, not at the edge
+	})
 
 	shot("04-error-utf8", func(u *ui, w fyne.Window) { u.setCSV(latin) })
 
@@ -159,6 +169,22 @@ func demoFolder(t *testing.T, dir, sampleCSV, csvName string, skip []string) str
 	p := filepath.Join(dir, csvName)
 	os.WriteFile(p, b, 0o644)
 	return p
+}
+
+// isoDates rewrites the sample's M/D/YYYY (or M/D/YY) dates as YYYY-MM-DD.
+func isoDates(t *testing.T, csv string) {
+	t.Helper()
+	b, _ := os.ReadFile(csv)
+	re := regexp.MustCompile(`,(\d{1,2})/(\d{1,2})/(\d{2,4}),`)
+	out := re.ReplaceAllStringFunc(string(b), func(m string) string {
+		p := re.FindStringSubmatch(m)
+		y := p[3]
+		if len(y) == 2 {
+			y = "19" + y
+		}
+		return fmt.Sprintf(",%s-%02s-%02s,", y, p[1], p[2])
+	})
+	os.WriteFile(csv, []byte(out), 0o644)
 }
 
 // addColumn appends a column with the same value in every row.

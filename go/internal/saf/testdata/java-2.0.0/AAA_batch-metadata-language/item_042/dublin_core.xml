@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Pennsylvania</dcvalue>
+  <dcvalue element="contributor">Ed Rendell</dcvalue>
+  <dcvalue element="date" qualifier="issued">12/12/1787</dcvalue>
+  <dcvalue element="description">keystone state</dcvalue>
+  <dcvalue element="format" qualifier="extent">12281054</dcvalue>
+
+</dublin_core>

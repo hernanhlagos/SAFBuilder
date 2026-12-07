@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Idaho</dcvalue>
+  <dcvalue element="contributor">Butch Otter</dcvalue>
+  <dcvalue element="date" qualifier="issued">7/3/1890</dcvalue>
+  <dcvalue element="description">gem state</dcvalue>
+  <dcvalue element="format" qualifier="extent">1293953</dcvalue>
+
+</dublin_core>

@@ -1,0 +1,170 @@
+name: Go build and release
+
+# Builds the Go version of SAFBuilder (folder go/).
+# - Pull requests touching go/, or a manual run: tests and packages (as artifacts).
+# - Push to safbuilder-ui touching go/: if the Version in go/cmd/safbuilder-gui/FyneApp.toml
+#   has no tag go-vX.Y.Z yet, the same plus a GitHub release with that tag.
+#   To publish a new release, raise Version (and Build) in FyneApp.toml.
+# - Tag go-vX.Y.Z pushed by hand: the same, plus a GitHub release.
+on:
+  push:
+    branches: [safbuilder-ui]
+    paths: ['go/**', '.github/workflows/go-release.yml']
+    tags: ['go-v*']
+  pull_request:
+    paths: ['go/**', '.github/workflows/go-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: go-release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: go
+
+jobs:
+  # Decides the version and whether this run publishes a release.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/go-v* ]]; then
+            version="${GITHUB_REF_NAME#go-v}"
+            release=true
+          else
+            version=$(sed -n 's/^Version *= *"\(.*\)"/\1/p' cmd/safbuilder-gui/FyneApp.toml)
+            if [ -z "$version" ]; then
+              echo "::error::No Version in FyneApp.toml"; exit 1
+            fi
+            release=false
+            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/safbuilder-ui ]]; then
+              if git ls-remote --exit-code --tags origin "refs/tags/go-v$version" >/dev/null; then
+                echo "go-v$version already exists: no release (raise Version in FyneApp.toml to publish one)."
+              else
+                release=true
+              fi
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Version $version, release: $release"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Install Fyne system libraries
+        run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols
+      - run: go vet ./...
+      - run: go test ./...
+
+  # Command-line tool: pure Go, cross-compiled from one runner.
+  cli:
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Cross-compile
+        env:
+          CGO_ENABLED: '0'
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64; do
+            os="${target%/*}"; arch="${target#*/}"
+            ext=""; [ "$os" = windows ] && ext=".exe"
+            out="safbuilder${ext}"
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$out" ./cmd/safbuilder
+            if [ "$os" = windows ]; then
+              zip -q "dist/safbuilder-cli-$VERSION-$os-$arch.zip" "$out"
+            else
+              tar czf "dist/safbuilder-cli-$VERSION-$os-$arch.tar.gz" "$out"
+            fi
+            rm "$out"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli
+          path: go/dist/*
+
+  # Desktop app: Fyne needs CGO, so each OS builds its own package.
+  gui:
+    needs: [version, test]
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows
+            arch: amd64
+          # fyne package --release builds a universal app (Intel and Apple
+          # Silicon) on either Mac; the Intel runners are easier to get.
+          - os: macos-15-intel
+            target: darwin
+            arch: universal
+          - os: ubuntu-latest
+            target: linux
+            arch: amd64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Install Fyne system libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols
+      - name: Install fyne packaging tool
+        run: go install fyne.io/tools/cmd/fyne@latest
+      - name: Package
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        working-directory: go/cmd/safbuilder-gui
+        run: |
+          fyne package --os ${{ matrix.target }} --release --app-version "$VERSION"
+          mkdir -p ../../dist
+          case "${{ matrix.target }}" in
+            windows) 7z a "../../dist/SAFBuilder-$VERSION-windows-amd64.zip" SAFBuilder.exe ;;
+            darwin)  ditto -c -k --keepParent SAFBuilder.app "../../dist/SAFBuilder-$VERSION-macos-${{ matrix.arch }}.zip" ;;
+            linux)   mv SAFBuilder.tar.xz "../../dist/SAFBuilder-$VERSION-linux-amd64.tar.xz" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-${{ matrix.target }}-${{ matrix.arch }}
+          path: go/dist/*
+
+  release:
+    if: needs.version.outputs.release == 'true'
+    needs: [version, cli, gui]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: go-v${{ needs.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: SAFBuilder Go ${{ needs.version.outputs.version }}
+          files: dist/*
+          generate_release_notes: true

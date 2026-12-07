@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Maryland</dcvalue>
+  <dcvalue element="contributor">Martin O'Malley</dcvalue>
+  <dcvalue element="date" qualifier="issued">4/28/1788</dcvalue>
+  <dcvalue element="description">Terrapins</dcvalue>
+  <dcvalue element="format" qualifier="extent">5,618,344</dcvalue>
+
+</dublin_core>

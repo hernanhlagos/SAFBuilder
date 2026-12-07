@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Alabama</dcvalue>
+  <dcvalue element="contributor">robert r. riley</dcvalue>
+  <dcvalue element="date" qualifier="issued">12/14/1819</dcvalue>
+  <dcvalue element="description">yellowhammer state</dcvalue>
+  <dcvalue element="format" qualifier="extent">4447100</dcvalue>
+
+</dublin_core>

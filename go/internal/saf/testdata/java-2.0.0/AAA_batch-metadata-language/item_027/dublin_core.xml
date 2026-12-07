@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Mississippi</dcvalue>
+  <dcvalue element="contributor">haley barbour</dcvalue>
+  <dcvalue element="date" qualifier="issued">12/10/1817</dcvalue>
+  <dcvalue element="description">magnolia state</dcvalue>
+  <dcvalue element="format" qualifier="extent">2844658</dcvalue>
+
+</dublin_core>

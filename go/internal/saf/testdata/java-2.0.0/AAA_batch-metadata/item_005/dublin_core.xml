@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Arkansas</dcvalue>
+  <dcvalue element="contributor">Mike Beebe</dcvalue>
+  <dcvalue element="date" qualifier="issued">6/15/1836</dcvalue>
+  <dcvalue element="description">the natural state</dcvalue>
+  <dcvalue element="format" qualifier="extent">2,834,797</dcvalue>
+
+</dublin_core>

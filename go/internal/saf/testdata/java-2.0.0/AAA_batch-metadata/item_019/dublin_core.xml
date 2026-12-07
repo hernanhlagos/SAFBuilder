@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Kansas</dcvalue>
+  <dcvalue element="contributor">mark parkinson</dcvalue>
+  <dcvalue element="date" qualifier="issued">1/29/1861</dcvalue>
+  <dcvalue element="description">Sunflower State</dcvalue>
+  <dcvalue element="format" qualifier="extent">2,775,997</dcvalue>
+
+</dublin_core>

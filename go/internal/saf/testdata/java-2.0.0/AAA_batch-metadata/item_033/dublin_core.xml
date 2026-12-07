@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">New Jersey</dcvalue>
+  <dcvalue element="contributor">Chris Christie</dcvalue>
+  <dcvalue element="date" qualifier="issued">12/18/1787</dcvalue>
+  <dcvalue element="description">Garden State</dcvalue>
+  <dcvalue element="format" qualifier="extent">8414350</dcvalue>
+
+</dublin_core>

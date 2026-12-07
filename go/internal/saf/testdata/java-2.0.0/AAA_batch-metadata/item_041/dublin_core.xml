@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Oregon</dcvalue>
+  <dcvalue element="contributor">Ted Kulongoski</dcvalue>
+  <dcvalue element="date" qualifier="issued">2/14/1859</dcvalue>
+  <dcvalue element="description">beaver state</dcvalue>
+  <dcvalue element="format" qualifier="extent">3,747,455</dcvalue>
+
+</dublin_core>

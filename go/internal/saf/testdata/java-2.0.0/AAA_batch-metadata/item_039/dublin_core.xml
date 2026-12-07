@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Ohio</dcvalue>
+  <dcvalue element="contributor">Ted Strickland</dcvalue>
+  <dcvalue element="date" qualifier="issued">3/1/1803</dcvalue>
+  <dcvalue element="description">buckeye state</dcvalue>
+  <dcvalue element="format" qualifier="extent">5,623</dcvalue>
+
+</dublin_core>

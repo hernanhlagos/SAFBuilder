@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Colorado</dcvalue>
+  <dcvalue element="contributor">bill ritter</dcvalue>
+  <dcvalue element="date" qualifier="issued">8/1/1876</dcvalue>
+  <dcvalue element="description">centennial state</dcvalue>
+  <dcvalue element="format" qualifier="extent">4861515</dcvalue>
+
+</dublin_core>

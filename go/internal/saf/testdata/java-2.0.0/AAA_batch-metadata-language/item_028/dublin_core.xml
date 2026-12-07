@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Missouri</dcvalue>
+  <dcvalue element="contributor">Matt Blunt</dcvalue>
+  <dcvalue element="date" qualifier="issued">8/10/1821</dcvalue>
+  <dcvalue element="description">show me state</dcvalue>
+  <dcvalue element="format" qualifier="extent">5595211</dcvalue>
+
+</dublin_core>

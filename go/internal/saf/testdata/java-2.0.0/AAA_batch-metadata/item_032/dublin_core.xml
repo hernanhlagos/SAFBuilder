@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">New Hampshire</dcvalue>
+  <dcvalue element="contributor">john lynch</dcvalue>
+  <dcvalue element="date" qualifier="issued">6/21/1788</dcvalue>
+  <dcvalue element="description">Granite State</dcvalue>
+  <dcvalue element="format" qualifier="extent">1235786</dcvalue>
+
+</dublin_core>

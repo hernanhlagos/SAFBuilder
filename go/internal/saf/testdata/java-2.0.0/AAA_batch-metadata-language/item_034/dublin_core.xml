@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">New Mexico</dcvalue>
+  <dcvalue element="contributor">William B. Richardson III</dcvalue>
+  <dcvalue element="date" qualifier="issued">1/6/12</dcvalue>
+  <dcvalue element="description">Land of Enchantment</dcvalue>
+  <dcvalue element="format" qualifier="extent">1819046</dcvalue>
+
+</dublin_core>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Michigan</dcvalue>
+  <dcvalue element="contributor">jennifer granholm</dcvalue>
+  <dcvalue element="date" qualifier="issued">1/26/1837</dcvalue>
+  <dcvalue element="description">the wolverine state</dcvalue>
+  <dcvalue element="format" qualifier="extent">9938444</dcvalue>
+
+</dublin_core>

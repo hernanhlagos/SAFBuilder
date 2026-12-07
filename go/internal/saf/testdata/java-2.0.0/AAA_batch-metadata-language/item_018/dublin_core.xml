@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Iowa</dcvalue>
+  <dcvalue element="contributor">chet culver</dcvalue>
+  <dcvalue element="date" qualifier="issued">12/28/1846</dcvalue>
+  <dcvalue element="description">hawkeye state</dcvalue>
+  <dcvalue element="format" qualifier="extent">2926324</dcvalue>
+
+</dublin_core>

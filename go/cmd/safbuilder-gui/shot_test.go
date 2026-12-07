@@ -1,0 +1,175 @@
+package main
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
+)
+
+// TestScreenshots renders the window in each state the user manual shows
+// and writes the PNGs to $SHOTS (normally docs/img):
+//
+//	SHOTS=$PWD/docs/img go test ./cmd/safbuilder-gui -run Screenshots -count=1
+//
+// The demo files live in /tmp/Repositorio so the paths in the pictures are
+// short and contain no personal folder names.
+func TestScreenshots(t *testing.T) {
+	outDir := os.Getenv("SHOTS")
+	if outDir == "" {
+		t.Skip("set SHOTS to the output folder")
+	}
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	root := "/tmp/Repositorio"
+	os.RemoveAll(root)
+	t.Cleanup(func() { os.RemoveAll(root) })
+	tesis := demoFolder(t, filepath.Join(root, "Tesis2024"), "AAA_batch-metadata.csv", "metadatos.csv", nil)
+	revistas := demoFolder(t, filepath.Join(root, "Revistas"), "AAA_batch-metadata.csv", "metadatos.csv",
+		[]string{"Texas.pdf", "Utah.pdf", "Ohio.pdf"})
+	addColumn(t, revistas, "notas", "revisar")
+	latin := demoFolder(t, filepath.Join(root, "Antiguo"), "AAA_batch-metadata_8859.csv", "metadatos.csv", nil)
+
+	shot := func(name string, setup func(u *ui, w fyne.Window)) {
+		t.Helper()
+		a := test.NewTempApp(t)
+		a.Settings().SetTheme(theme.LightTheme())
+		w := test.NewTempWindow(t, nil)
+		u := newUI(a, w)
+		u.noDebounce = true
+		w.SetContent(u.build())
+		w.Resize(fyne.NewSize(900, 720))
+		setup(u, w)
+		// The real driver re-lays out when a minimum size changes (e.g. the
+		// options open); the test canvas needs a nudge.
+		w.Resize(fyne.NewSize(901, 720))
+		w.Resize(fyne.NewSize(900, 720))
+		f, err := os.Create(filepath.Join(outDir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		png.Encode(f, w.Canvas().Capture())
+		f.Close()
+	}
+	build := func(u *ui) {
+		u.buildDone = make(chan struct{})
+		u.runBuild()
+		select {
+		case <-u.buildDone:
+		case <-time.After(30 * time.Second):
+			t.Fatal("build did not finish")
+		}
+	}
+
+	shot("01-inicio", func(u *ui, w fyne.Window) {})
+
+	shot("02-csv-valido", func(u *ui, w fyne.Window) { u.setCSV(tesis) })
+
+	shot("03-advertencias", func(u *ui, w fyne.Window) { u.setCSV(revistas) })
+
+	shot("04-error-utf8", func(u *ui, w fyne.Window) { u.setCSV(latin) })
+
+	shot("05-nombre-invalido", func(u *ui, w fyne.Window) {
+		u.setCSV(tesis)
+		u.outputName.SetText("../Paquete")
+		u.validate()
+	})
+
+	shot("06-generando", func(u *ui, w fyne.Window) {
+		u.setCSV(tesis)
+		u.setBuilding(true)
+		u.progress.SetValue(52)
+		for _, l := range []string{
+			" - Iniciando procesamiento de metadatos.csv",
+			" - Detectando charset del CSV…",
+			" - Escaneando archivos en el directorio de entrada…",
+			" - Preparando directorio de salida: SimpleArchiveFormat",
+			" - Procesando filas del CSV…",
+			" - Procesando ítem 25 de 56",
+			" - Procesando ítem 26 de 56",
+		} {
+			u.appendLog(l)
+		}
+	})
+
+	shot("07-completado", func(u *ui, w fyne.Window) {
+		u.setCSV(tesis)
+		build(u)
+	})
+
+	shot("08-confirmar-reemplazo", func(u *ui, w fyne.Window) {
+		u.setCSV(tesis)
+		u.runBuild() // the package from 07 exists: asks first
+	})
+
+	shot("10-opciones", func(u *ui, w fyne.Window) {
+		out := filepath.Join(root, "Paquetes")
+		os.MkdirAll(out, 0o755)
+		u.setCSV(tesis)
+		u.openOptions()
+		u.outputDir.SetText(out)
+		u.outputName.SetText("Tesis2024")
+		u.validate()
+	})
+
+	shot("09-log-advertencias", func(u *ui, w fyne.Window) {
+		u.setCSV(revistas)
+		build(u)
+		w.Canvas().Overlays().Remove(w.Canvas().Overlays().Top())
+		for i, l := range u.logLines { // show the first warning
+			if strings.Contains(l, "[!]") {
+				u.logList.ScrollTo(i)
+				break
+			}
+		}
+	})
+}
+
+// demoFolder copies a sample CSV (renamed) and its PDFs, minus skip, into dir.
+func demoFolder(t *testing.T, dir, sampleCSV, csvName string, skip []string) string {
+	t.Helper()
+	os.MkdirAll(dir, 0o755)
+	entries, err := os.ReadDir(sampleDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skipped := map[string]bool{}
+	for _, s := range skip {
+		skipped[s] = true
+	}
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".pdf") || skipped[e.Name()] {
+			continue
+		}
+		b, _ := os.ReadFile(filepath.Join(sampleDir, e.Name()))
+		os.WriteFile(filepath.Join(dir, e.Name()), b, 0o644)
+	}
+	b, err := os.ReadFile(filepath.Join(sampleDir, sampleCSV))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, csvName)
+	os.WriteFile(p, b, 0o644)
+	return p
+}
+
+// addColumn appends a column with the same value in every row.
+func addColumn(t *testing.T, csv, header, value string) {
+	t.Helper()
+	b, _ := os.ReadFile(csv)
+	text := strings.ReplaceAll(string(b), "\r\n", "\n") // the samples use CRLF
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	lines[0] += "," + header
+	for i := 1; i < len(lines); i++ {
+		lines[i] += "," + value
+	}
+	os.WriteFile(csv, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Nebraska</dcvalue>
+  <dcvalue element="contributor">dave heineman</dcvalue>
+  <dcvalue element="date" qualifier="issued">3/1/1867</dcvalue>
+  <dcvalue element="description">cornhusker state</dcvalue>
+  <dcvalue element="format" qualifier="extent">1711263</dcvalue>
+
+</dublin_core>

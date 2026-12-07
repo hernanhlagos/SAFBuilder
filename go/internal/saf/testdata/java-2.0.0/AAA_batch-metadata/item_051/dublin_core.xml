@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Virginia</dcvalue>
+  <dcvalue element="contributor">Bob McDonnell</dcvalue>
+  <dcvalue element="date" qualifier="issued">6/25/1788</dcvalue>
+  <dcvalue element="description">old dominion state</dcvalue>
+  <dcvalue element="format" qualifier="extent">7078515</dcvalue>
+
+</dublin_core>

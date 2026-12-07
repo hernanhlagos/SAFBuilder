@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">New York</dcvalue>
+  <dcvalue element="contributor">david paterson</dcvalue>
+  <dcvalue element="date" qualifier="issued">7/26/1788</dcvalue>
+  <dcvalue element="description">the Big Apple</dcvalue>
+  <dcvalue element="format" qualifier="extent">#N/A</dcvalue>
+
+</dublin_core>

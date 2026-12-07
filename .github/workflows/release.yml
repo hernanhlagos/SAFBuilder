@@ -3,70 +3,77 @@ name: Build and Release
 on:
   push:
     tags:
-      - 'v*' # Se activa cuando creas un tag como v2.0.0
-  workflow_dispatch: # Permite ejecución manual desde la web para pruebas
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
-  build:
-    name: Build on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+  build-windows:
+    name: Build Windows Installer
+    runs-on: windows-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Set APP_VERSION from tag
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Building version: $VERSION"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
+          architecture: x64
           cache: 'maven'
 
-      - name: Install RPM tools (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm
-
-      - name: Build Native Installer
-        run: |
-          mvn clean package -Pnative-installer -DskipTests
-          if [ "${{ runner.os }}" == "Linux" ]; then
-            # Generar también el RPM manualmente
-            jpackage --type rpm --input target/app-jar --dest target/installer --name SAFBuilder --main-jar safbuilder.jar --main-class safbuilder.cli.BatchProcess --app-version 2.0.0 --vendor HernanLagos
-          fi
-        shell: bash
-
-      - name: Prepare Artifacts (Linux/Mac)
-        if: runner.os != 'Windows'
-        run: |
-          mkdir -p dist
-          # Buscar .dmg (Mac) o .deb y .rpm (Linux)
-          find target/installer -name "*.dmg" -o -name "*.deb" -o -name "*.rpm" -exec cp {} dist/ \;
-          # Crear portable zip
-          mvn package -Pnative-app-image -DskipTests
-          cd target/installer
-          zip -r ../../dist/SAFBuilder-${{ runner.os }}-Portable.zip SAFBuilder*
-        shell: bash
-
-      - name: Prepare Artifacts (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          mkdir dist
-          copy target\installer\*.msi dist\
-          # Crear portable zip
-          mvn package -Pnative-app-image -DskipTests
-          Compress-Archive -Path target\installer\SAFBuilder -DestinationPath dist\SAFBuilder-Windows-Portable.zip
+      - name: Build Windows Installer
         shell: pwsh
+        run: |
+          mvn clean package -Pnative-installer "-DskipTests" "-Dapp.version=$env:APP_VERSION"
 
-      - name: Upload Artifacts for Inspection
+      - name: Prepare Installer Artifact
+        shell: pwsh
+        run: |
+          if (Test-Path dist) {
+            Remove-Item dist -Recurse -Force
+          }
+
+          New-Item -ItemType Directory -Path dist | Out-Null
+
+          Get-ChildItem target/installer -Include *.exe, *.msi -Recurse |
+            Copy-Item -Destination dist
+
+          Write-Host "Installers prepared:"
+          Get-ChildItem dist
+
+      - name: Verify only installer files
+        shell: pwsh
+        run: |
+          $invalid = Get-ChildItem dist -Recurse | Where-Object {
+            $_.Extension -notin ".exe", ".msi"
+          }
+
+          if ($invalid) {
+            Write-Host "Invalid files detected:"
+            $invalid
+            exit 1
+          }
+
+      - name: Upload Installer for Inspection
         uses: actions/upload-artifact@v4
         with:
-          name: SAFBuilder-${{ runner.os }}-Binaries
+          name: SAFBuilder-Windows-Installer
           path: dist/*
+          if-no-files-found: error
 
-      - name: Upload Release Assets
+      - name: Upload Release Asset
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:

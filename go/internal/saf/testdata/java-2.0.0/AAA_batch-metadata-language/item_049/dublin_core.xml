@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Utah</dcvalue>
+  <dcvalue element="contributor">gary r. herbert</dcvalue>
+  <dcvalue element="date" qualifier="issued">1/4/1896</dcvalue>
+  <dcvalue element="description">beehive state</dcvalue>
+  <dcvalue element="format" qualifier="extent">2233169</dcvalue>
+
+</dublin_core>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Texas</dcvalue>
+  <dcvalue element="contributor">rick perry</dcvalue>
+  <dcvalue element="date" qualifier="issued">12/29/1845</dcvalue>
+  <dcvalue element="description">lone star state</dcvalue>
+  <dcvalue element="format" qualifier="extent">20851820</dcvalue>
+
+</dublin_core>

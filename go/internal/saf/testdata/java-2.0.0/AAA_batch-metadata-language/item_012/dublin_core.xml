@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Georgia</dcvalue>
+  <dcvalue element="contributor">sonny perdue</dcvalue>
+  <dcvalue element="date" qualifier="issued">1/2/1788</dcvalue>
+  <dcvalue element="description">peach state;</dcvalue>
+  <dcvalue element="format" qualifier="extent">76.93 years</dcvalue>
+
+</dublin_core>

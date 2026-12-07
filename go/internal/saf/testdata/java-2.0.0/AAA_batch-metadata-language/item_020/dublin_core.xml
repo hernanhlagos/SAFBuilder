@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Kentucky</dcvalue>
+  <dcvalue element="contributor">steve beshear</dcvalue>
+  <dcvalue element="date" qualifier="issued">6/1/1792</dcvalue>
+  <dcvalue element="description">bluegrass state</dcvalue>
+  <dcvalue element="format" qualifier="extent">4041769</dcvalue>
+
+</dublin_core>

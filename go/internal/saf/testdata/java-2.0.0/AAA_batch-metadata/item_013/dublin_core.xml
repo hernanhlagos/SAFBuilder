@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Guam</dcvalue>
+  <dcvalue element="contributor">felix camacho</dcvalue>
+  <dcvalue element="description">chamorros</dcvalue>
+  <dcvalue element="format" qualifier="extent">171000</dcvalue>
+
+</dublin_core>

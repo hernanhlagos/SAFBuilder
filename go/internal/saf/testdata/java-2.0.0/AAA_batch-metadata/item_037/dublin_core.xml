@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">North Dakota</dcvalue>
+  <dcvalue element="contributor">john hoeven</dcvalue>
+  <dcvalue element="date" qualifier="issued">11/2/1889</dcvalue>
+  <dcvalue element="description">peace garden state</dcvalue>
+  <dcvalue element="format" qualifier="extent">642,200</dcvalue>
+
+</dublin_core>

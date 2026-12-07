@@ -62,9 +62,9 @@ SHOT=/tmp/gui.png go test ./cmd/safbuilder-gui -run Screenshot
 
 ## Release
 
-Releases are automatic. When a change to `go/` reaches `master`, the workflow
-`.github/workflows/go-release.yml` reads `Version` from
-`cmd/safbuilder-gui/FyneApp.toml`. If there is no tag `go-v<Version>` yet, it
+Releases are automatic. Pull requests go to the `safbuilder-ui` branch. When
+a change to `go/` reaches it, the workflow `.github/workflows/go-release.yml`
+reads `Version` from `cmd/safbuilder-gui/FyneApp.toml`. If there is no tag `go-v<Version>` yet, it
 runs the tests, cross-compiles the CLI for Linux, Windows and macOS, packages
 the desktop app on each OS (`fyne package`), creates the tag and attaches
 everything to a GitHub release with generated notes.

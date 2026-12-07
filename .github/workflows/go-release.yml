@@ -2,13 +2,13 @@ name: Go build and release
 
 # Builds the Go version of SAFBuilder (folder go/).
 # - Pull requests touching go/, or a manual run: tests and packages (as artifacts).
-# - Push to master touching go/: if the Version in go/cmd/safbuilder-gui/FyneApp.toml
+# - Push to safbuilder-ui touching go/: if the Version in go/cmd/safbuilder-gui/FyneApp.toml
 #   has no tag go-vX.Y.Z yet, the same plus a GitHub release with that tag.
 #   To publish a new release, raise Version (and Build) in FyneApp.toml.
 # - Tag go-vX.Y.Z pushed by hand: the same, plus a GitHub release.
 on:
   push:
-    branches: [master]
+    branches: [safbuilder-ui]
     paths: ['go/**', '.github/workflows/go-release.yml']
     tags: ['go-v*']
   pull_request:
@@ -47,7 +47,7 @@ jobs:
               echo "::error::No Version in FyneApp.toml"; exit 1
             fi
             release=false
-            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/master ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/safbuilder-ui ]]; then
               if git ls-remote --exit-code --tags origin "refs/tags/go-v$version" >/dev/null; then
                 echo "go-v$version already exists: no release (raise Version in FyneApp.toml to publish one)."
               else
@@ -114,7 +114,7 @@ jobs:
           - os: windows-latest
             target: windows
             arch: amd64
-          - os: macos-latest
+          - os: macos-15
             target: darwin
             arch: arm64
           - os: macos-15-intel

@@ -45,7 +45,7 @@ The flags match the Java version: `-c/--csv`, `-d/--directory`,
 
 Requirements: Go 1.25+ (an older Go downloads 1.25 by itself). The GUI also needs a C compiler (Xcode command line
 tools on macOS, MinGW on Windows, `gcc libgl1-mesa-dev xorg-dev
-libxkbcommon-dev` on Linux).
+libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols` on Linux).
 
 ```bash
 cd go

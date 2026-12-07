@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Vermont</dcvalue>
+  <dcvalue element="contributor">jim douglas</dcvalue>
+  <dcvalue element="date" qualifier="issued">3/4/1791</dcvalue>
+  <dcvalue element="description">green mountain state</dcvalue>
+  <dcvalue element="format" qualifier="extent">608,827</dcvalue>
+
+</dublin_core>

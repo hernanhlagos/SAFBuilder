@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">South Carolina</dcvalue>
+  <dcvalue element="contributor">mark sanford</dcvalue>
+  <dcvalue element="date" qualifier="issued">5/23/1788</dcvalue>
+  <dcvalue element="description">the palmetto state</dcvalue>
+  <dcvalue element="format" qualifier="extent">4012012</dcvalue>
+
+</dublin_core>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Rhode Island</dcvalue>
+  <dcvalue element="contributor">donald carcieri</dcvalue>
+  <dcvalue element="date" qualifier="issued">5/29/1790</dcvalue>
+  <dcvalue element="description">the ocean state</dcvalue>
+  <dcvalue element="format" qualifier="extent">1048319</dcvalue>
+
+</dublin_core>

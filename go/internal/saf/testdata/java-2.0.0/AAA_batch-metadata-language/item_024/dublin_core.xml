@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Massachusetts</dcvalue>
+  <dcvalue element="contributor">deval patrick</dcvalue>
+  <dcvalue element="date" qualifier="issued">2/6/1788</dcvalue>
+  <dcvalue element="description">bay state</dcvalue>
+  <dcvalue element="format" qualifier="extent">6349097</dcvalue>
+
+</dublin_core>

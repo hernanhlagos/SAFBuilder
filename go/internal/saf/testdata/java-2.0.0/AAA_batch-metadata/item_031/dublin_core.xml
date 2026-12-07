@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Nevada</dcvalue>
+  <dcvalue element="contributor">jim gibbons</dcvalue>
+  <dcvalue element="date" qualifier="issued">10/31/1864</dcvalue>
+  <dcvalue element="description">the silver state</dcvalue>
+  <dcvalue element="format" qualifier="extent">1998257</dcvalue>
+
+</dublin_core>

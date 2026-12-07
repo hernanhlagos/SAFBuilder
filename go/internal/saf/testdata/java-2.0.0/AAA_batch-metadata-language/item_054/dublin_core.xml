@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">West Virginia</dcvalue>
+  <dcvalue element="contributor">joe manchin</dcvalue>
+  <dcvalue element="date" qualifier="issued">6/20/1863</dcvalue>
+  <dcvalue element="description">mountain state</dcvalue>
+  <dcvalue element="format" qualifier="extent">1812035</dcvalue>
+
+</dublin_core>

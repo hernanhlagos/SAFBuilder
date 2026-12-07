@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Minnesota</dcvalue>
+  <dcvalue element="contributor">Tim Pawlenty</dcvalue>
+  <dcvalue element="date" qualifier="issued">5/11/1858</dcvalue>
+  <dcvalue element="description">Golden Gophers</dcvalue>
+  <dcvalue element="format" qualifier="extent">4919479</dcvalue>
+
+</dublin_core>

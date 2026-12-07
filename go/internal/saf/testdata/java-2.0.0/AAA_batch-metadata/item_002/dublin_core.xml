@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Alaska</dcvalue>
+  <dcvalue element="contributor">Sean Parnell</dcvalue>
+  <dcvalue element="date" qualifier="issued">12/3/59</dcvalue>
+  <dcvalue element="description">the last frontier</dcvalue>
+  <dcvalue element="format" qualifier="extent">626,932</dcvalue>
+
+</dublin_core>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">South Dakota</dcvalue>
+  <dcvalue element="contributor">Mike Rounds</dcvalue>
+  <dcvalue element="date" qualifier="issued">11/2/1889</dcvalue>
+  <dcvalue element="description">Mount Rushmore State</dcvalue>
+  <dcvalue element="format" qualifier="extent">796,214</dcvalue>
+
+</dublin_core>

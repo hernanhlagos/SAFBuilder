@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Louisiana</dcvalue>
+  <dcvalue element="contributor">bobby jindal</dcvalue>
+  <dcvalue element="date" qualifier="issued">4/30/1812</dcvalue>
+  <dcvalue element="description">pelican state</dcvalue>
+  <dcvalue element="format" qualifier="extent">4468976</dcvalue>
+
+</dublin_core>

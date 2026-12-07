@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Washington</dcvalue>
+  <dcvalue element="contributor">christine gregoire</dcvalue>
+  <dcvalue element="date" qualifier="issued">11/11/1889</dcvalue>
+  <dcvalue element="description">Father of His Country</dcvalue>
+  <dcvalue element="format" qualifier="extent">Ranked 13th in the US</dcvalue>
+
+</dublin_core>

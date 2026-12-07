@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">California</dcvalue>
+  <dcvalue element="contributor">arnold schwarzenegger</dcvalue>
+  <dcvalue element="date" qualifier="issued">9/9/1850</dcvalue>
+  <dcvalue element="description">golden state</dcvalue>
+  <dcvalue element="format" qualifier="extent">33871648</dcvalue>
+
+</dublin_core>

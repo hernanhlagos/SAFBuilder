@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Maine</dcvalue>
+  <dcvalue element="contributor">john baldacci</dcvalue>
+  <dcvalue element="date" qualifier="issued">3/15/1820</dcvalue>
+  <dcvalue element="description">the pine tree state</dcvalue>
+  <dcvalue element="format" qualifier="extent">1274923</dcvalue>
+
+</dublin_core>

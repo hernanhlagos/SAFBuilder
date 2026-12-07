@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title" language="en">Montana</dcvalue>
+  <dcvalue element="contributor">Brian Schweitzer</dcvalue>
+  <dcvalue element="date" qualifier="issued">11/8/1889</dcvalue>
+  <dcvalue element="description">treasure state</dcvalue>
+  <dcvalue element="format" qualifier="extent">902195</dcvalue>
+
+</dublin_core>

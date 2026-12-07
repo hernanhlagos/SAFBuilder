@@ -1,0 +1,7 @@
+# Build outputs
+/dist/
+/safbuilder
+/safbuilder-gui
+*.exe
+*.app/
+*.tar.xz

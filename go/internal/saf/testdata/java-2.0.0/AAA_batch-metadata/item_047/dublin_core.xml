@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Tennessee</dcvalue>
+  <dcvalue element="contributor">phil bredesen</dcvalue>
+  <dcvalue element="date" qualifier="issued">6/1/1796</dcvalue>
+  <dcvalue element="description">volunteer state</dcvalue>
+  <dcvalue element="format" qualifier="extent">5689283</dcvalue>
+
+</dublin_core>

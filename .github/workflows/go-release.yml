@@ -1,0 +1,130 @@
+name: Go build and release
+
+# Builds the Go version of SAFBuilder (folder go/).
+# - Pull requests touching go/, or a manual run: tests and packages (as artifacts).
+# - Tag go-vX.Y.Z (e.g. go-v2.1.0): the same, plus a GitHub release.
+on:
+  push:
+    tags: ['go-v*']
+  pull_request:
+    paths: ['go/**', '.github/workflows/go-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: go
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Install Fyne system libraries
+        run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev
+      - run: go vet ./...
+      - run: go test ./...
+
+  # Command-line tool: pure Go, cross-compiled from one runner.
+  cli:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Version
+        run: echo "VERSION=${GITHUB_REF_NAME#go-v}" >> "$GITHUB_ENV"
+        if: startsWith(github.ref, 'refs/tags/go-v')
+      - name: Cross-compile
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          VERSION="${VERSION:-dev}"
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64; do
+            os="${target%/*}"; arch="${target#*/}"
+            ext=""; [ "$os" = windows ] && ext=".exe"
+            out="safbuilder${ext}"
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$out" ./cmd/safbuilder
+            if [ "$os" = windows ]; then
+              zip -q "dist/safbuilder-cli-$VERSION-$os-$arch.zip" "$out"
+            else
+              tar czf "dist/safbuilder-cli-$VERSION-$os-$arch.tar.gz" "$out"
+            fi
+            rm "$out"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli
+          path: go/dist/*
+
+  # Desktop app: Fyne needs CGO, so each OS builds its own package.
+  gui:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows
+          - os: macos-latest
+            target: darwin
+          - os: ubuntu-latest
+            target: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Install Fyne system libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev
+      - name: Install fyne packaging tool
+        run: go install fyne.io/tools/cmd/fyne@latest
+      - name: Version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/go-v* ]]; then
+            echo "VERSION=${GITHUB_REF_NAME#go-v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=0.0.0" >> "$GITHUB_ENV"
+          fi
+      - name: Package
+        shell: bash
+        working-directory: go/cmd/safbuilder-gui
+        run: |
+          fyne package --os ${{ matrix.target }} --release --app-version "$VERSION"
+          mkdir -p ../../dist
+          case "${{ matrix.target }}" in
+            windows) 7z a "../../dist/SAFBuilder-$VERSION-windows-amd64.zip" SAFBuilder.exe ;;
+            darwin)  ditto -c -k --keepParent SAFBuilder.app "../../dist/SAFBuilder-$VERSION-macos-universal.zip" ;;
+            linux)   mv SAFBuilder.tar.xz "../../dist/SAFBuilder-$VERSION-linux-amd64.tar.xz" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-${{ matrix.target }}
+          path: go/dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/go-v')
+    needs: [cli, gui]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

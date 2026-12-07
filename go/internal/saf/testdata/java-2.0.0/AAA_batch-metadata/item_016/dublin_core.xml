@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dublin_core>
+  <dcvalue element="title">Illinois</dcvalue>
+  <dcvalue element="contributor">pat quinn</dcvalue>
+  <dcvalue element="date" qualifier="issued">12/3/1818</dcvalue>
+  <dcvalue element="description">prairie state</dcvalue>
+  <dcvalue element="format" qualifier="extent">12419293</dcvalue>
+
+</dublin_core>

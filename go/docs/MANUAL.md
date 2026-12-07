@@ -144,18 +144,14 @@ rechaza cualquier otra codificación.
 
 | Zona | Para qué sirve |
 |---|---|
-| **Archivo CSV** | La planilla de metadatos. |
-| **Carpeta archivos** | Dónde están los PDF y demás archivos. Por defecto, la carpeta del CSV. |
-| **Carpeta destino** | Dónde se crea el paquete. Por defecto, la carpeta del CSV. |
-| **Nombre salida** | Nombre de la carpeta del paquete (por defecto `SimpleArchiveFormat`). |
-| **Crear también un ZIP** | Además de la carpeta, genera `<nombre>.zip`, listo para subir. |
-| **Estado** (debajo de las opciones) | Resultado de la validación. |
+| **Archivo CSV** | La planilla de metadatos. Es lo único obligatorio. |
+| **Resumen** (bajo el CSV) | De dónde se toman los archivos y qué carpeta se creará. |
+| **Validar** | Vuelve a revisar todo. |
+| **Opciones** (plegable) | Carpeta de archivos, carpeta destino, nombre de salida y ZIP. |
+| **Estado** | Resultado de la validación. |
 | **Vista previa del CSV** | El contenido de la planilla, fila por fila. |
 | **Log de ejecución** | Qué va haciendo SAFBuilder mientras genera el paquete. |
 | **GENERAR PAQUETE SAF** | Se habilita solo cuando no hay errores. |
-
-La aplicación recuerda el último CSV, las carpetas y la opción ZIP para la
-próxima vez.
 
 ### Paso 1: elegir el CSV
 
@@ -165,13 +161,42 @@ Tiene dos formas:
   diálogo de su sistema (Finder en macOS, el Explorador en Windows).
 - **Arrastre** el archivo `.csv` sobre la ventana.
 
-Al elegir un CSV, las carpetas de archivos y de destino se completan con la
-carpeta del CSV. Puede cambiarlas con sus botones o escribiendo la ruta.
+En la mayoría de los casos no hace falta nada más: los archivos se buscan en
+la carpeta del CSV y el paquete se crea ahí mismo. La línea de resumen bajo
+el CSV lo confirma, por ejemplo:
+
+```
+Archivos: misma carpeta del CSV
+Se creará: /Repositorio/Tesis2024/SimpleArchiveFormat y SimpleArchiveFormat.zip
+```
+
+### Opciones (opcional)
+
+Haga clic en **Opciones** para cambiar los valores por defecto:
+
+| Opción | Por defecto |
+|---|---|
+| **Carpeta archivos** | Dónde están los PDF y demás archivos. La carpeta del CSV. |
+| **Carpeta destino** | Dónde se crea el paquete. La carpeta del CSV. |
+| **Nombre salida** | Nombre de la carpeta del paquete. `SimpleArchiveFormat`. |
+| **Crear también un ZIP** | Además de la carpeta, genera `<nombre>.zip`, listo para subir. Activado. |
+
+El resumen se actualiza mientras escribe:
+
+![Opciones abiertas, con otra carpeta destino y otro nombre](img/10-opciones.png)
+
+Si hay un problema en alguna opción (una carpeta que no existe, un nombre no
+válido, un destino ocupado por otra carpeta), la sección se abre sola para
+que lo vea.
+
+La aplicación recuerda el último CSV, las carpetas y la opción ZIP para la
+próxima vez.
 
 ### Paso 2: revisar la validación
 
-SAFBuilder valida automáticamente al elegir el CSV y cada vez que cambia un
-campo. El color del estado indica qué hacer:
+SAFBuilder valida automáticamente al elegir el CSV, cada vez que cambia un
+campo y cada vez que vuelve a la ventana desde otro programa. El color del
+estado indica qué hacer:
 
 | Color | Significado | ¿Se puede generar? |
 |---|---|---|
@@ -197,13 +222,16 @@ a guardar el archivo como se explica en
 ![CSV en ISO-8859-1, estado en rojo](img/04-error-utf8.png)
 
 **Error: nombre de salida no válido.** El nombre debe ser un nombre de
-carpeta simple, sin `/`, `\` ni `..`. Ver
+carpeta simple, sin `/`, `\` ni `..`. Las opciones se abren solas y el
+resumen deja de mostrar qué se creará. Ver
 [Protección de sus archivos](#5-protección-de-sus-archivos):
 
 ![Nombre de salida no válido](img/05-nombre-invalido.png)
 
-El botón **Validar** vuelve a revisar todo. Úselo, por ejemplo, después de
-copiar a la carpeta los archivos que faltaban.
+Si corrige algo fuera de SAFBuilder (por ejemplo, copia a la carpeta los
+archivos que faltaban o vuelve a guardar el CSV), basta con volver a la
+ventana: se valida de nuevo sola. El botón **Validar** hace lo mismo a
+mano.
 
 ### Paso 3: generar el paquete
 

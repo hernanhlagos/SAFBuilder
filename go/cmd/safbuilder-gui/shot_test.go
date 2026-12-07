@@ -48,6 +48,10 @@ func TestScreenshots(t *testing.T) {
 		w.SetContent(u.build())
 		w.Resize(fyne.NewSize(900, 720))
 		setup(u, w)
+		// The real driver re-lays out when a minimum size changes (e.g. the
+		// options open); the test canvas needs a nudge.
+		w.Resize(fyne.NewSize(901, 720))
+		w.Resize(fyne.NewSize(900, 720))
 		f, err := os.Create(filepath.Join(outDir, name+".png"))
 		if err != nil {
 			t.Fatal(err)
@@ -104,6 +108,16 @@ func TestScreenshots(t *testing.T) {
 	shot("08-confirmar-reemplazo", func(u *ui, w fyne.Window) {
 		u.setCSV(tesis)
 		u.runBuild() // the package from 07 exists: asks first
+	})
+
+	shot("10-opciones", func(u *ui, w fyne.Window) {
+		out := filepath.Join(root, "Paquetes")
+		os.MkdirAll(out, 0o755)
+		u.setCSV(tesis)
+		u.openOptions()
+		u.outputDir.SetText(out)
+		u.outputName.SetText("Tesis2024")
+		u.validate()
 	})
 
 	shot("09-log-advertencias", func(u *ui, w fyne.Window) {

@@ -14,6 +14,8 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/ncruces/zenity"
+
+	"github.com/hernanhlagos/SAFBuilder/go/internal/saf"
 )
 
 var sampleDir = filepath.Join("..", "..", "..", "src", "sample_data")
@@ -563,5 +565,167 @@ func TestOneLine(t *testing.T) {
 	}
 	if got := noCR("a\r\nb\rc\nd"); got != "a\nb\nc\nd" {
 		t.Errorf("noCR = %q", got)
+	}
+}
+
+func optionsOpen(u *ui) bool { return u.options.Items[0].Open }
+
+func TestOptionsClosedByDefault(t *testing.T) {
+	u, _ := newTestUI(t)
+	if optionsOpen(u) {
+		t.Error("options must start closed")
+	}
+	if u.summary.Visible() {
+		t.Error("summary must be hidden without a CSV")
+	}
+	u.setCSV(writeCSV(t, "filename,dc.title\na.pdf,A\n"))
+	if optionsOpen(u) {
+		t.Error("a valid CSV must not open the options")
+	}
+	if !u.summary.Visible() {
+		t.Error("summary not shown")
+	}
+}
+
+func TestOptionsOpenOnOptionErrors(t *testing.T) {
+	cases := map[string]func(u *ui, csv string){
+		"bad name":      func(u *ui, _ string) { u.outputName.SetText("../x") },
+		"missing input": func(u *ui, _ string) { u.inputDir.SetText("/no/such/folder") },
+		"non-SAF output": func(u *ui, csv string) {
+			out := filepath.Join(filepath.Dir(csv), "Tesis")
+			os.Mkdir(out, 0o755)
+			os.WriteFile(filepath.Join(out, "x.docx"), nil, 0o644)
+			u.outputName.SetText("Tesis")
+		},
+		"output is a file": func(u *ui, csv string) {
+			os.WriteFile(filepath.Join(filepath.Dir(csv), "archivo"), nil, 0o644)
+			u.outputName.SetText("archivo")
+		},
+		"output contains the CSV": func(u *ui, csv string) {
+			u.outputDir.SetText(filepath.Dir(filepath.Dir(csv)))
+			u.outputName.SetText(filepath.Base(filepath.Dir(csv)))
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			u, _ := newTestUI(t)
+			csv := writeCSV(t, "filename,dc.title\na.pdf,A\n")
+			u.setCSV(csv)
+			setup(u, csv)
+			u.validate()
+			if !optionsOpen(u) {
+				t.Errorf("options closed; status = %q", u.status.Text)
+			}
+			if !u.run.Disabled() {
+				t.Error("run must be disabled")
+			}
+		})
+	}
+}
+
+func TestCSVErrorKeepsOptionsClosed(t *testing.T) {
+	u, _ := newTestUI(t)
+	u.setCSV(workspace(t, "AAA_batch-metadata_8859.csv"))
+	if optionsOpen(u) {
+		t.Error("a CSV problem must not open the options")
+	}
+}
+
+func TestSummaryText(t *testing.T) {
+	csv := filepath.Join("/datos", "Tesis", "m.csv")
+	cases := []struct {
+		name string
+		cfg  saf.Config
+		want string
+	}{
+		{"defaults", saf.Config{CSVFile: csv},
+			"Archivos: misma carpeta del CSV\nSe creará: " + filepath.Join("/datos", "Tesis", "SimpleArchiveFormat")},
+		{"zip", saf.Config{CSVFile: csv, Zip: true},
+			"Archivos: misma carpeta del CSV\nSe creará: " + filepath.Join("/datos", "Tesis", "SimpleArchiveFormat") + " y SimpleArchiveFormat.zip"},
+		{"same folder written differently", saf.Config{CSVFile: csv, InputDir: filepath.Join("/datos", "Tesis") + string(filepath.Separator)},
+			"Archivos: misma carpeta del CSV\nSe creará: " + filepath.Join("/datos", "Tesis", "SimpleArchiveFormat")},
+		{"custom", saf.Config{CSVFile: csv, InputDir: "/pdfs", OutputDir: "/salida", OutputName: "Lote1", Zip: true},
+			"Archivos: /pdfs\nSe creará: " + filepath.Join("/salida", "Lote1") + " y Lote1.zip"},
+		{"invalid name shows no path", saf.Config{CSVFile: csv, OutputName: "../Paquete", Zip: true},
+			"Archivos: misma carpeta del CSV"},
+	}
+	for _, c := range cases {
+		if got := summaryText(c.cfg); got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestSummaryFollowsTheForm(t *testing.T) {
+	u, _ := newTestUI(t)
+	csv := writeCSV(t, "filename,dc.title\na.pdf,A\n")
+	u.setCSV(csv)
+	if !strings.Contains(u.summary.Text, "SimpleArchiveFormat.zip") {
+		t.Errorf("summary = %q", u.summary.Text)
+	}
+	u.zip.SetChecked(false)
+	u.outputName.SetText("Lote1")
+	u.validate()
+	if strings.Contains(u.summary.Text, ".zip") || !strings.Contains(u.summary.Text, filepath.Join(filepath.Dir(csv), "Lote1")) {
+		t.Errorf("summary not updated: %q", u.summary.Text)
+	}
+	u.csvPath.SetText("")
+	u.validate()
+	if u.summary.Visible() {
+		t.Error("summary must hide when the CSV is cleared")
+	}
+}
+
+func TestForegroundRevalidates(t *testing.T) {
+	u, _ := newTestUI(t)
+	csv := writeCSV(t, "filename,dc.title\na.pdf,A\nb.pdf,B\n") // b.pdf missing
+	u.setCSV(csv)
+	if u.status.Importance != widget.WarningImportance {
+		t.Fatalf("status = %q", u.status.Text)
+	}
+	// The user copies the missing file and comes back to the window.
+	os.WriteFile(filepath.Join(filepath.Dir(csv), "b.pdf"), []byte("B"), 0o644)
+	u.onForeground()
+	if u.status.Importance != widget.SuccessImportance {
+		t.Errorf("not revalidated: %q", u.status.Text)
+	}
+	// The preview follows a CSV edited outside the app.
+	time.Sleep(10 * time.Millisecond) // a new mod time
+	os.WriteFile(csv, []byte("filename,dc.title\na.pdf,A\nb.pdf,B\na.pdf,C\n"), 0o644)
+	u.onForeground()
+	if len(u.tableData) != 4 {
+		t.Errorf("preview rows = %d, want 4", len(u.tableData))
+	}
+}
+
+func TestForegroundIgnoredWhenIdleOrBusy(t *testing.T) {
+	u, _ := newTestUI(t)
+	u.onForeground() // no CSV: nothing happens
+	if !strings.Contains(u.status.Text, "Seleccione") {
+		t.Errorf("status = %q", u.status.Text)
+	}
+	u.setCSV(writeCSV(t, "filename,dc.title\na.pdf,A\n"))
+	u.setBuilding(true)
+	u.status.SetText("generando")
+	u.onForeground()
+	if u.status.Text != "generando" {
+		t.Error("revalidated during a build")
+	}
+	u.setBuilding(false)
+}
+
+func TestForegroundHookRegistered(t *testing.T) {
+	u, _ := newTestUI(t)
+	csv := writeCSV(t, "filename,dc.title\na.pdf,A\nb.pdf,B\n")
+	u.setCSV(csv)
+	os.WriteFile(filepath.Join(filepath.Dir(csv), "b.pdf"), []byte("B"), 0o644)
+	// Run the hook the app registered, as the driver does on focus.
+	hook := u.app.Lifecycle().(interface{ OnEnteredForeground() func() }).OnEnteredForeground()
+	if hook == nil {
+		t.Fatal("no foreground hook registered")
+	}
+	hook()
+	if u.status.Importance != widget.SuccessImportance {
+		t.Errorf("hook not registered: %q", u.status.Text)
 	}
 }

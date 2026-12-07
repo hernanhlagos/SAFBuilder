@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -55,6 +56,8 @@ type ui struct {
 
 	csvPath, inputDir, outputDir, outputName *widget.Entry
 	zip                                      *widget.Check
+	summary                                  *widget.Label     // where files come from and what will be created
+	options                                  *widget.Accordion // folders, name and ZIP; closed by default
 	status                                   *widget.Label
 	statusScroll                             *container.Scroll
 	progress                                 *widget.ProgressBar
@@ -97,6 +100,12 @@ func (u *ui) build() fyne.CanvasObject {
 	for _, e := range []*widget.Entry{u.csvPath, u.inputDir, u.outputDir, u.outputName} {
 		e.OnChanged = func(string) { u.scheduleValidate() }
 	}
+	u.zip.OnChanged = func(bool) { u.scheduleValidate() }
+
+	u.summary = widget.NewLabel("")
+	u.summary.Wrapping = fyne.TextWrapWord
+	u.summary.TextStyle = fyne.TextStyle{Italic: true}
+	u.summary.Hide()
 
 	u.status = widget.NewLabel("")
 	u.status.Wrapping = fyne.TextWrapWord
@@ -109,13 +118,22 @@ func (u *ui) build() fyne.CanvasObject {
 	browseOut := browse(func() { u.browseDir(u.outputDir, "Seleccione la carpeta de destino") })
 	validate := widget.NewButtonWithIcon("Validar", theme.ViewRefreshIcon(), u.validate)
 
+	// Only the CSV is always visible: in most batches the files and the
+	// package go in the CSV's folder, so the rest lives under "Opciones".
 	form := container.New(&formLayout{},
 		widget.NewLabel("Archivo CSV:"), u.csvPath, browseCSV,
+	)
+	optionsForm := container.New(&formLayout{},
 		widget.NewLabel("Carpeta archivos:"), u.inputDir, browseIn,
 		widget.NewLabel("Carpeta destino:"), u.outputDir, browseOut,
-		widget.NewLabel("Nombre salida:"), u.outputName, validate,
+		widget.NewLabel("Nombre salida:"), u.outputName, layout.NewSpacer(),
 	)
+	u.options = widget.NewAccordion(widget.NewAccordionItem("Opciones", container.NewVBox(optionsForm, u.zip)))
 	u.editable = []fyne.Disableable{u.csvPath, u.inputDir, u.outputDir, u.outputName, u.zip, browseCSV, browseIn, browseOut, validate}
+
+	// Files added in Finder/Explorer while the app was in the background
+	// are picked up as soon as the user comes back.
+	u.app.Lifecycle().SetOnEnteredForeground(u.onForeground)
 
 	u.table = widget.NewTable(
 		func() (int, int) {
@@ -168,7 +186,8 @@ func (u *ui) build() fyne.CanvasObject {
 	// and let it scroll, so it never overlaps the preview below.
 	u.statusScroll = container.NewVScroll(u.status)
 	u.statusScroll.SetMinSize(fyne.NewSize(0, 96))
-	top := container.NewVBox(form, u.zip, u.statusScroll)
+	summaryRow := container.NewBorder(nil, nil, nil, container.NewVBox(validate), u.summary)
+	top := container.NewVBox(form, summaryRow, u.options, u.statusScroll)
 	bottom := container.NewVBox(u.progress, u.run)
 	u.setStatus("Seleccione un archivo CSV para comenzar.", widget.MediumImportance, false)
 	return container.NewPadded(container.NewBorder(top, bottom, nil, nil, split))
@@ -377,12 +396,18 @@ func (u *ui) validate() {
 	cfg := u.config()
 	if cfg.CSVFile == "" {
 		u.clearPreview()
+		u.summary.Hide()
 		u.setStatus("Seleccione un archivo CSV para comenzar.", widget.MediumImportance, false)
 		return
 	}
+	u.summary.SetText(summaryText(cfg))
+	u.summary.Show()
 
 	v := saf.ValidateCSV(cfg.CSVFile, cfg.InputDir)
 	if !v.Valid() {
+		if cfg.InputDir != "" && !isDir(cfg.InputDir) {
+			u.openOptions() // the problem is in the options: show them
+		}
 		u.clearPreview()
 		u.setStatus("✗ "+strings.Join(v.Errors, "\n✗ "), widget.DangerImportance, false)
 		return
@@ -402,16 +427,19 @@ func (u *ui) validate() {
 	// Output folder: name, safety and whether it will be replaced.
 	norm, err := cfg.Normalize()
 	if err != nil {
+		u.openOptions()
 		lines = append(lines, "✗ "+capitalize(err.Error()))
 		u.setStatus(strings.Join(lines, "\n"), widget.DangerImportance, false)
 		return
 	}
 	switch saf.CheckOutputFolder(norm.OutputPath()) {
 	case saf.OutputNotSAF:
+		u.openOptions()
 		lines = append(lines, "✗ La carpeta "+norm.OutputPath()+" ya existe y no es un paquete SAF. Elija otro nombre de salida.")
 		u.setStatus(strings.Join(lines, "\n"), widget.DangerImportance, false)
 		return
 	case saf.OutputIsFile:
+		u.openOptions()
 		lines = append(lines, "✗ "+norm.OutputPath()+" existe y es un archivo. Elija otro nombre de salida.")
 		u.setStatus(strings.Join(lines, "\n"), widget.DangerImportance, false)
 		return
@@ -427,6 +455,47 @@ func (u *ui) validate() {
 		lines[0] = "✓ " + lines[0]
 	}
 	u.setStatus(strings.Join(lines, "\n"), imp, true)
+}
+
+// openOptions expands "Opciones" (used when a problem is in there).
+func (u *ui) openOptions() {
+	if u.options != nil {
+		u.options.Open(0)
+	}
+}
+
+// onForeground revalidates when the user comes back to the window, e.g.
+// after copying missing files into the folder.
+func (u *ui) onForeground() {
+	if u.building || strings.TrimSpace(u.csvPath.Text) == "" {
+		return
+	}
+	u.validate()
+}
+
+// summaryText says, in one or two lines, where the files are read from
+// and what will be created.
+func summaryText(cfg saf.Config) string {
+	csvDir := filepath.Dir(cfg.CSVFile)
+	files := "misma carpeta del CSV"
+	if cfg.InputDir != "" && filepath.Clean(cfg.InputDir) != filepath.Clean(csvDir) {
+		files = cfg.InputDir
+	}
+	dir, name := cfg.OutputDir, cfg.OutputName
+	if dir == "" {
+		dir = csvDir
+	}
+	if name == "" {
+		name = saf.DefaultOutputName
+	}
+	if saf.ValidateOutputName(name) != nil {
+		return "Archivos: " + files // the status explains the bad name
+	}
+	out := "Se creará: " + filepath.Join(dir, name)
+	if cfg.Zip {
+		out += " y " + name + ".zip"
+	}
+	return "Archivos: " + files + "\n" + out
 }
 
 func (u *ui) setStatus(text string, imp widget.Importance, canRun bool) {

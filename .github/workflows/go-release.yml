@@ -161,6 +161,9 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # Lets users check a download was not altered: sha256sum -c SHA256SUMS
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: go-v${{ needs.version.outputs.version }}

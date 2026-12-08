@@ -390,6 +390,17 @@ borre sus archivos:
 
 SAFBuilder nunca modifica el CSV ni los archivos originales: solo los copia.
 
+**Planillas de otras personas.** Un CSV o un `.tgz` recibido no puede meter
+en el paquete otros archivos de su computador ni del servidor DSpace:
+
+- Solo se copian archivos de la carpeta de archivos. Una celda con `..`, una
+  ruta completa (`/Users/…`, `C:\…`) o un acceso directo que apunte fuera se
+  marca en rojo y no se copia.
+- Los saltos de línea y tabuladores dentro de los parámetros de archivo o de
+  las colecciones se rechazan: podrían agregar instrucciones al paquete.
+- De un `.tgz` solo se extraen nombres de archivo simples, hasta 8 GB por
+  archivo comprimido.
+
 ---
 
 ## 6. Línea de comandos

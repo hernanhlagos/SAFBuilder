@@ -1,6 +1,7 @@
 package saf
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -274,18 +275,30 @@ func (v *Validation) checkRows(data *CSVData, kinds []columnKind) {
 // is almost certainly the wrong one.
 func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir string) {
 	similar := similarNames(inputDir)
-	exists := map[string]bool{}
-	isFile := func(name string) bool {
-		ok, seen := exists[name]
-		if !seen {
-			info, err := os.Stat(filepath.Join(inputDir, name))
-			ok = err == nil && info.Mode().IsRegular()
-			exists[name] = ok
-			if !ok {
-				v.MissingFiles = append(v.MissingFiles, name)
-			}
+	exists := map[string]bool{}      // names inside inputDir: found or not
+	outsideName := map[string]bool{} // names leaving inputDir or with control characters
+	// check returns "" for a file that is there, else why it cannot be used.
+	check := func(name string) error {
+		if outsideName[name] {
+			return errOutside
 		}
-		return ok
+		if ok, seen := exists[name]; seen {
+			if ok {
+				return nil
+			}
+			return errNotFound
+		}
+		_, err := resolveInside(inputDir, name)
+		switch {
+		case err == nil:
+			exists[name] = true
+		case errors.Is(err, errNotFound):
+			exists[name] = false
+			v.MissingFiles = append(v.MissingFiles, name)
+		default:
+			outsideName[name] = true
+		}
+		return err
 	}
 	firstRow := map[string]int{}
 	var outside, shared int
@@ -297,9 +310,19 @@ func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir stri
 			}
 			var names []string
 			switch kinds[j] {
+			case colCollection:
+				if hasControl(strings.ReplaceAll(value, separator, "")) {
+					outside++
+					v.Issues = append(v.Issues, Issue{i, j, SeverityError, "La colección tiene saltos de línea o tabuladores; el ítem no se generará. Separe varios handles con ||."})
+				}
+				continue
 			case colFile, colFileWithParams:
 				for _, entry := range strings.Split(value, separator) {
-					name, _, _ := strings.Cut(strings.TrimSpace(entry), "__")
+					name, params, _ := strings.Cut(strings.TrimSpace(entry), "__")
+					if hasControl(params) {
+						outside++
+						v.Issues = append(v.Issues, Issue{i, j, SeverityError, "Los parámetros tras «__» tienen saltos de línea o tabuladores; por seguridad se ignorarán."})
+					}
 					if name = strings.TrimSpace(name); name != "" {
 						names = append(names, name)
 					}
@@ -310,7 +333,7 @@ func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir stri
 				continue
 			}
 			var msgs []string
-			missing := false
+			missing, bad := false, false
 			inCell := map[string]bool{}
 			for _, name := range names {
 				if inCell[name] {
@@ -324,11 +347,13 @@ func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir stri
 				} else if !ok {
 					firstRow[name] = i
 				}
-				if strings.HasPrefix(filepath.ToSlash(filepath.Clean(name)), "../") {
+				switch err := check(name); {
+				case err == nil:
+				case !errors.Is(err, errNotFound):
 					outside++
-					msgs = append(msgs, name+" está fuera de la carpeta de archivos; use una ruta relativa a ella.")
-				}
-				if !isFile(name) {
+					bad = true
+					msgs = append(msgs, strings.Map(visible, name)+" está fuera de la carpeta de archivos o tiene caracteres no válidos; no se copiará. Use un nombre relativo a esa carpeta, sin «..».")
+				default:
 					missing = true
 					msg := "No se encontró " + name + " en la carpeta de archivos."
 					if alt, ok := similar[normalizeName(name)]; ok && alt != name {
@@ -338,10 +363,14 @@ func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir stri
 				}
 			}
 			if len(msgs) > 0 {
-				if missing {
+				sev := SeverityWarning
+				switch {
+				case bad:
+					sev = SeverityError
+				case missing:
 					fileIssues = append(fileIssues, len(v.Issues))
 				}
-				v.Issues = append(v.Issues, Issue{i, j, SeverityWarning, strings.Join(msgs, " ")})
+				v.Issues = append(v.Issues, Issue{i, j, sev, strings.Join(msgs, " ")})
 			}
 		}
 	}
@@ -360,7 +389,7 @@ func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir stri
 		v.Warnings = append(v.Warnings, fmt.Sprintf("%d archivos se usan en más de una fila.", shared))
 	}
 	if outside > 0 {
-		v.Warnings = append(v.Warnings, fmt.Sprintf("%d rutas de archivo salen de la carpeta de archivos.", outside))
+		v.Errors = append(v.Errors, fmt.Sprintf("%d celdas de archivos o colecciones salen de la carpeta de archivos o tienen caracteres no válidos (saltos de línea, tabuladores). Corríjalas: por seguridad no se usarán.", outside))
 	}
 }
 

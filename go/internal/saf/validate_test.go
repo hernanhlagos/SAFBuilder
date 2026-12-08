@@ -106,7 +106,7 @@ func TestValidateStructure(t *testing.T) {
 		{"bitstream column", "bitstream,dc.title\nx,y\nz,w\n", true, "1 archivos referenciados"},
 		{"filegroup only", "filegroup,dc.title\nx.tgz,y\nz.tgz,w\n", true, "1 archivos referenciados"},
 		{"no file found", "filename,dc.title\na,y\nb,w\n", false, "ninguno de los 2 archivos"},
-		{"malformed", "filename,dc.title\n\"x,y\n\"\"z", false, "ninguno de los 1 archivos"},
+		{"malformed", "filename,dc.title\n\"x,y\n\"\"z", false, "caracteres no válidos"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

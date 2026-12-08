@@ -1,6 +1,7 @@
 package saf
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -99,11 +100,14 @@ func TestIssuesFiles(t *testing.T) {
 	if is := m[[2]int{2, 0}]; !strings.Contains(is.Msg, "fuera de la carpeta") {
 		t.Errorf("outside: %+v", is)
 	}
-	if strings.Join(v.MissingFiles, ",") != "b.pdf,../a.pdf" {
-		t.Errorf("missing = %v", v.MissingFiles)
+	if is := m[[2]int{2, 0}]; is.Severity != SeverityError {
+		t.Errorf("a path leaving the folder must be an error: %+v", is)
 	}
-	if !hasMsg(v.Warnings, "1 rutas de archivo salen") {
-		t.Errorf("warnings = %v", v.Warnings)
+	if strings.Join(v.MissingFiles, ",") != "b.pdf" {
+		t.Errorf("missing = %v (paths outside are not looked up)", v.MissingFiles)
+	}
+	if v.Valid() || !hasMsg(v.Errors, "1 celdas de archivos o colecciones salen") {
+		t.Errorf("errors = %v", v.Errors)
 	}
 }
 
@@ -172,5 +176,31 @@ func TestIssuesNoFileFound(t *testing.T) {
 		if is.Row == 1 && strings.Contains(is.Msg, "Quiso decir") {
 			t.Errorf("suggestion without a similar file: %q", is.Msg)
 		}
+	}
+}
+
+func TestIssuesUnsafeCells(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "a.pdf"), "")
+	writeFile(t, filepath.Join(filepath.Dir(dir), "fuera.pdf"), "")
+	os.Symlink(filepath.Join(filepath.Dir(dir), "fuera.pdf"), filepath.Join(dir, "enlace.pdf"))
+	csv := filepath.Join(dir, "m.csv")
+	writeFile(t, csv, "filename,dc.title,collection\n"+
+		"\"a.pdf__description:x\n../../etc/passwd\",A,\n"+ // line break in the parameters
+		"enlace.pdf,B,\n"+ // symbolic link leaving the folder
+		"/etc/hosts,C,\n"+
+		"a.pdf,D,\"123/4\n../x\"\n")
+	v := ValidateCSV(csv, "")
+	m := map[[2]int]Issue{}
+	for _, is := range v.Issues {
+		m[[2]int{is.Row, is.Col}] = is
+	}
+	for _, k := range [][2]int{{0, 0}, {1, 0}, {2, 0}, {3, 2}} {
+		if m[k].Severity != SeverityError {
+			t.Errorf("cell %v: %+v", k, m[k])
+		}
+	}
+	if v.Valid() || !hasMsg(v.Errors, "4 celdas de archivos o colecciones") {
+		t.Errorf("errors = %v", v.Errors)
 	}
 }

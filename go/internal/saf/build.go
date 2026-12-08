@@ -3,6 +3,7 @@ package saf
 import (
 	"bufio"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -279,9 +280,21 @@ func (it *itemFiles) writeContents(name, localParams, globalParams string) error
 	return err
 }
 
+// safeParams drops contents parameters holding line breaks or tabs: they
+// would add lines to the contents file (e.g. "../../etc/passwd", which old
+// DSpace versions follow when importing).
+func (it *itemFiles) safeParams(params, file string) string {
+	if hasControl(params) {
+		it.warnings = append(it.warnings, "los parámetros de "+file+" tienen saltos de línea o tabuladores; se ignoraron")
+		return ""
+	}
+	return params
+}
+
 // copyFiles copies every file named in a filename cell ("a.pdf||b.pdf__param")
-// into the item and adds a contents line per file. A missing file becomes a
-// warning and the remaining files are still processed.
+// into the item and adds a contents line per file. A missing file, or one
+// outside the input folder, becomes a warning and the remaining files are
+// still processed.
 func (it *itemFiles) copyFiles(cell, globalParams string) error {
 	for _, entry := range strings.Split(cell, separator) {
 		name, localParams, _ := strings.Cut(strings.TrimSpace(entry), "__")
@@ -289,11 +302,17 @@ func (it *itemFiles) copyFiles(cell, globalParams string) error {
 		if name == "" {
 			continue
 		}
-		src := filepath.Join(it.inputDir, name)
-		if info, err := os.Stat(src); err != nil || !info.Mode().IsRegular() {
-			it.warnings = append(it.warnings, "archivo no encontrado: "+src)
+		src, err := resolveInside(it.inputDir, name)
+		switch {
+		case errors.Is(err, errNotFound):
+			it.warnings = append(it.warnings, "archivo no encontrado: "+filepath.Join(it.inputDir, name))
+			continue
+		case err != nil:
+			it.warnings = append(it.warnings, "no se copió "+strings.Map(visible, name)+": "+err.Error())
 			continue
 		}
+		localParams = it.safeParams(localParams, name)
+		globalParams = it.safeParams(globalParams, name)
 		base := filepath.Base(name)
 		if !it.add(base, name) {
 			continue
@@ -329,7 +348,11 @@ func writeCollections(path, cell string) error {
 		return err
 	}
 	for _, h := range strings.Split(cell, separator) {
-		if h = strings.TrimSpace(h); h != "" {
+		if h = strings.TrimSpace(h); hasControl(h) {
+			f.Close()
+			return fmt.Errorf("el handle de colección %q tiene saltos de línea o tabuladores", h)
+		}
+		if h != "" {
 			if _, err := f.WriteString(h + "\n"); err != nil {
 				f.Close()
 				return err

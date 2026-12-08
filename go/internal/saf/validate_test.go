@@ -19,8 +19,8 @@ func hasMsg(list []string, sub string) bool {
 func TestValidateSamples(t *testing.T) {
 	dir := copySamples(t)
 	v := ValidateCSV(filepath.Join(dir, "AAA_batch-metadata.csv"), "")
-	// The sample dates are M/D/YYYY: the only warning.
-	if !v.Valid() || v.Rows != 56 || len(v.Headers) != 6 || len(v.Warnings) != 1 || !hasMsg(v.Warnings, "50 fechas") || v.Charset != "UTF-8" {
+	// The sample has M/D/YYYY dates and "#N/A"/"None" placeholders.
+	if !v.Valid() || v.Rows != 56 || len(v.Headers) != 6 || len(v.Warnings) != 2 || !hasMsg(v.Warnings, "50 fechas") || !hasMsg(v.Warnings, "4 celdas con valores como #N/A") || v.Charset != "UTF-8" {
 		t.Errorf("valid sample: %v", v.Warnings)
 	}
 	v = ValidateCSV(filepath.Join(dir, "AAA_batch-metadata_8859.csv"), "")
@@ -72,7 +72,8 @@ func TestValidateManyMissingIsShortened(t *testing.T) {
 	dir := t.TempDir()
 	csv := filepath.Join(dir, "m.csv")
 	var b strings.Builder
-	b.WriteString("filename,dc.title\n")
+	b.WriteString("filename,dc.title\nok.pdf,T\n")
+	writeFile(t, filepath.Join(dir, "ok.pdf"), "") // not all missing: a warning
 	for _, n := range []string{"1", "2", "3", "4", "5", "6", "7", "8"} {
 		b.WriteString(n + ".pdf,T\n")
 	}
@@ -85,6 +86,8 @@ func TestValidateManyMissingIsShortened(t *testing.T) {
 
 func TestValidateStructure(t *testing.T) {
 	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "x"), "")
+	writeFile(t, filepath.Join(dir, "x.tgz"), "")
 	write := func(name, content string) string {
 		p := filepath.Join(dir, name)
 		writeFile(t, p, content)
@@ -96,13 +99,14 @@ func TestValidateStructure(t *testing.T) {
 		msg       string // expected in errors (invalid) or warnings (valid)
 	}{
 		{"no file column", "dc.title\nx\n", false, "Falta la columna obligatoria"},
-		{"no metadata", "filename\n\n", true, "No se detectaron columnas de metadatos"},
+		{"no metadata", "filename\nx\n", false, "no tiene columnas de metadatos"},
 		{"headers only", "filename,dc.title\n", true, "solo tiene encabezados"},
 		{"ignored columns", "filename,dc.title,Titulo,,notas\nx,y,z,w,v\n", true, "Titulo, (sin nombre), notas"},
 		{"blank rows", "filename,dc.title\n,\n , \nx,y\n", true, "2 filas vacías"},
-		{"bitstream column", "bitstream,dc.title\nx,y\n", true, "archivos referenciados"},
-		{"filegroup only", "filegroup,dc.title\nx.tgz,y\n", true, "archivos referenciados"},
-		{"malformed", "filename,dc.title\n\"x,y\n\"\"z", true, ""},
+		{"bitstream column", "bitstream,dc.title\nx,y\nz,w\n", true, "1 archivos referenciados"},
+		{"filegroup only", "filegroup,dc.title\nx.tgz,y\nz.tgz,w\n", true, "1 archivos referenciados"},
+		{"no file found", "filename,dc.title\na,y\nb,w\n", false, "ninguno de los 2 archivos"},
+		{"malformed", "filename,dc.title\n\"x,y\n\"\"z", false, "ninguno de los 1 archivos"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

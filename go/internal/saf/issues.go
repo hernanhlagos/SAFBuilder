@@ -19,6 +19,9 @@ const (
 	// SeverityWarning marks data the build accepts but DSpace may reject
 	// or show wrongly.
 	SeverityWarning
+	// SeverityError marks data that makes the package useless; the GUI
+	// does not build while there is one.
+	SeverityError
 )
 
 // Issue is a problem found at a precise place in the CSV, so the GUI can
@@ -116,13 +119,17 @@ func validISODate(s string) bool {
 // checkHeaders marks headers DSpace will not take: unknown dc terms and
 // repeated headers. Ignored columns are marked where they are detected.
 func (v *Validation) checkHeaders(data *CSVData, kinds []columnKind) {
-	var unknown, repeated []string
+	var unknown, repeated, badLang []string
 	first := map[string]int{}
 	for j, h := range data.Headers {
 		if kinds[j] == colMetadata {
 			if why := unknownDCTerm(h); why != "" {
 				v.Issues = append(v.Issues, Issue{HeaderRow, j, SeverityWarning, why + " DSpace rechazará la importación si su repositorio no lo tiene registrado."})
 				unknown = append(unknown, h)
+			}
+			if lang, ok := languageOf(h); ok && !langCode.MatchString(lang) {
+				v.Issues = append(v.Issues, Issue{HeaderRow, j, SeverityWarning, fmt.Sprintf("«%s» no es un código de idioma (ej. es, en, es_CL).", lang)})
+				badLang = append(badLang, h)
 			}
 		}
 		key := strings.ToLower(strings.TrimSpace(h))
@@ -142,17 +149,53 @@ func (v *Validation) checkHeaders(data *CSVData, kinds []columnKind) {
 	if len(repeated) > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf("Encabezados repetidos: %s.", listNames(repeated)))
 	}
+	if len(badLang) > 0 {
+		v.Warnings = append(v.Warnings, fmt.Sprintf("Códigos de idioma no válidos: %s.", listNames(badLang)))
+	}
+}
+
+// languageOf returns the [language] suffix of a header, if it has one.
+func languageOf(header string) (string, bool) {
+	h := strings.TrimSpace(header)
+	i := strings.IndexByte(h, '[')
+	if i < 0 || !strings.HasSuffix(h, "]") {
+		return "", false
+	}
+	return h[i+1 : len(h)-1], true
+}
+
+// langCode matches ISO 639 codes with an optional region (es, en_US, es-CL)
+// and DSpace's "*" (any language).
+var langCode = regexp.MustCompile(`^([a-zA-Z]{2,3}([_-][a-zA-Z]{2})?|\*)$`)
+
+// placeholder matches what spreadsheets export for an empty or broken
+// cell: Excel errors and the usual "nothing" words.
+var placeholder = regexp.MustCompile(`(?i)^(#(N/A|REF!|VALUE!|DIV/0!|NAME\?|NUM!|NULL!)|none|null|nan|n/a|undefined)$`)
+
+// multiValued says whether a dc element usually holds several values, so
+// a ";" in it probably meant "||".
+func multiValued(element string) bool {
+	switch element {
+	case "subject", "contributor", "creator", "language":
+		return true
+	}
+	return false
 }
 
 // checkRows marks blank rows, rows without a title and dates DSpace will
 // not read as dates.
 func (v *Validation) checkRows(data *CSVData, kinds []columnKind) {
-	var titleCols, dateCols []int
+	var titleCols, dateCols, multiCols []int
+	isMeta := map[int]bool{}
 	for j, h := range data.Headers {
 		if kinds[j] != colMetadata {
 			continue
 		}
+		isMeta[j] = true
 		schema, element, qualifier := splitMetadataHeader(h)
+		if schema == "dc" && multiValued(element) {
+			multiCols = append(multiCols, j)
+		}
 		switch {
 		case schema == "dc" && element == "title" && qualifier == "":
 			titleCols = append(titleCols, j)
@@ -161,7 +204,7 @@ func (v *Validation) checkRows(data *CSVData, kinds []columnKind) {
 		}
 	}
 
-	var untitled, badDates int
+	var untitled, badDates, placeholders, semicolons int
 	example := ""
 	for i, row := range data.Rows {
 		if isBlankRow(row) {
@@ -179,6 +222,18 @@ func (v *Validation) checkRows(data *CSVData, kinds []columnKind) {
 			if !titled {
 				untitled++
 				v.Issues = append(v.Issues, Issue{i, titleCols[0], SeverityWarning, "Sin título: DSpace mostrará el ítem como «Sin título»."})
+			}
+		}
+		for j, value := range row {
+			if isMeta[j] && placeholder.MatchString(value) {
+				placeholders++
+				v.Issues = append(v.Issues, Issue{i, j, SeverityWarning, fmt.Sprintf("«%s» parece un error o un vacío exportado desde la planilla; DSpace lo guardará como texto. Deje la celda vacía si no hay dato.", value)})
+			}
+		}
+		for _, j := range multiCols {
+			if j < len(row) && strings.Contains(row[j], ";") && !strings.Contains(row[j], separator) {
+				semicolons++
+				v.Issues = append(v.Issues, Issue{i, j, SeverityWarning, "Contiene «;»: si son varios valores, sepárelos con || (ej. Pérez, Ana||Soto, Luis); si no, ignore este aviso."})
 			}
 		}
 		for _, j := range dateCols {
@@ -203,12 +258,22 @@ func (v *Validation) checkRows(data *CSVData, kinds []columnKind) {
 	if badDates > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf("%d fechas no usan el formato AAAA-MM-DD (%s).", badDates, example))
 	}
+	if placeholders > 0 {
+		v.Warnings = append(v.Warnings, fmt.Sprintf("%d celdas con valores como #N/A o None.", placeholders))
+	}
+	if semicolons > 0 {
+		v.Warnings = append(v.Warnings, fmt.Sprintf("%d celdas usan «;» donde quizá corresponde «||».", semicolons))
+	}
 }
 
-// checkFiles marks every cell naming a file that is not in inputDir, that
-// points outside it or that repeats a file of the same cell. It also lists
-// the missing files once each, in CSV order.
+// checkFiles marks every cell naming a file that is not in inputDir (with
+// a suggestion when a file with a similar name is there), that points
+// outside it, that repeats a file of the same cell or that another row
+// already uses. It also lists the missing files once each, in CSV order.
+// When none of the referenced files is there, that is an error: the folder
+// is almost certainly the wrong one.
 func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir string) {
+	similar := similarNames(inputDir)
 	exists := map[string]bool{}
 	isFile := func(name string) bool {
 		ok, seen := exists[name]
@@ -222,7 +287,9 @@ func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir stri
 		}
 		return ok
 	}
-	var outside int
+	firstRow := map[string]int{}
+	var outside, shared int
+	var fileIssues []int // indexes in v.Issues of cells with a missing file
 	for i, row := range data.Rows {
 		for j, value := range row {
 			if j >= len(kinds) || value == "" {
@@ -243,6 +310,7 @@ func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir stri
 				continue
 			}
 			var msgs []string
+			missing := false
 			inCell := map[string]bool{}
 			for _, name := range names {
 				if inCell[name] {
@@ -250,23 +318,80 @@ func (v *Validation) checkFiles(data *CSVData, kinds []columnKind, inputDir stri
 					continue
 				}
 				inCell[name] = true
+				if r, ok := firstRow[name]; ok && r != i {
+					shared++
+					msgs = append(msgs, fmt.Sprintf("%s también está en la fila %d; DSpace lo cargará en ambos ítems.", name, r+1))
+				} else if !ok {
+					firstRow[name] = i
+				}
 				if strings.HasPrefix(filepath.ToSlash(filepath.Clean(name)), "../") {
 					outside++
 					msgs = append(msgs, name+" está fuera de la carpeta de archivos; use una ruta relativa a ella.")
 				}
 				if !isFile(name) {
-					msgs = append(msgs, "No se encontró "+name+" en la carpeta de archivos.")
+					missing = true
+					msg := "No se encontró " + name + " en la carpeta de archivos."
+					if alt, ok := similar[normalizeName(name)]; ok && alt != name {
+						msg += " ¿Quiso decir " + alt + "?"
+					}
+					msgs = append(msgs, msg)
 				}
 			}
 			if len(msgs) > 0 {
+				if missing {
+					fileIssues = append(fileIssues, len(v.Issues))
+				}
 				v.Issues = append(v.Issues, Issue{i, j, SeverityWarning, strings.Join(msgs, " ")})
 			}
 		}
 	}
-	if n := len(v.MissingFiles); n > 0 {
+	n := len(v.MissingFiles)
+	switch {
+	case n > 0 && n == len(exists):
+		v.NoFilesFound = true
+		for _, k := range fileIssues {
+			v.Issues[k].Severity = SeverityError
+		}
+		v.Errors = append(v.Errors, fmt.Sprintf("No se encontró ninguno de los %d archivos del CSV en %s (ej: %s). Copie los archivos a esa carpeta o indique dónde están en «Carpeta archivos», dentro de Opciones.", n, inputDir, listNames(v.MissingFiles)))
+	case n > 0:
 		v.Warnings = append(v.Warnings, fmt.Sprintf("%d archivos referenciados no están en %s: %s. Esos ítems se generarán sin ese archivo.", n, inputDir, listNames(v.MissingFiles)))
+	}
+	if shared > 0 {
+		v.Warnings = append(v.Warnings, fmt.Sprintf("%d archivos se usan en más de una fila.", shared))
 	}
 	if outside > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf("%d rutas de archivo salen de la carpeta de archivos.", outside))
 	}
+}
+
+// normalizeName reduces a file name to lower-case letters and digits, so
+// "CM46176.OPT.PDF" and "cm46176_opt.pdf" compare equal.
+func normalizeName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(filepath.Base(name)) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127 {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// similarNames maps the normalized name of each file in dir to its real
+// name, for "did you mean" hints.
+func similarNames(dir string) map[string]string {
+	m := map[string]string{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return m
+	}
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			if k := normalizeName(e.Name()); k != "" {
+				if _, taken := m[k]; !taken {
+					m[k] = e.Name()
+				}
+			}
+		}
+	}
+	return m
 }

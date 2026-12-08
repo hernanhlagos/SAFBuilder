@@ -236,9 +236,10 @@ ignorará porque no es un metadato y las fechas están escritas como
 
 La vista previa marca dónde está cada problema:
 
+- **Fondo rojo:** la celda tiene un error que impide generar.
 - **Fondo ámbar:** la celda o el encabezado tiene una advertencia.
-- **⚠ junto al número de fila:** esa fila tiene al menos una advertencia
-  (útil cuando la celda marcada queda fuera de la vista).
+- **✗ o ⚠ junto al número de fila:** esa fila tiene al menos un error o una
+  advertencia (útil cuando la celda marcada queda fuera de la vista).
 - **Texto gris:** columnas que se ignorarán y filas vacías que se omitirán.
 
 Haga clic en cualquier celda para ver, bajo la tabla, su contenido completo
@@ -251,15 +252,28 @@ Qué se revisa en cada lugar:
 
 | Dónde | Qué se marca |
 |---|---|
-| Encabezado | Términos `dc.*` que DSpace no trae por defecto (`dc.titel`, `dc.date.issud`, `dc.coverage` sin calificador), encabezados repetidos y columnas que se ignorarán. |
-| Columna de archivos | Archivos que no están en la carpeta, el mismo archivo dos veces en una celda y rutas que salen de la carpeta (`../`). |
+| Encabezado | Términos `dc.*` que DSpace no trae por defecto (`dc.titel`, `dc.date.issud`, `dc.coverage` sin calificador), códigos de idioma inválidos (`dc.title[español]`), encabezados repetidos y columnas que se ignorarán. |
+| Columna de archivos | Archivos que no están en la carpeta (si hay uno con nombre parecido, lo sugiere: «¿Quiso decir CM46176_OPT.PDF?»), el mismo archivo dos veces en una celda o en dos filas, y rutas que salen de la carpeta (`../`). |
 | `dc.title` | Filas sin título. |
 | `dc.date.*` | Fechas que no están en formato `AAAA-MM-DD` (también se aceptan `AAAA` y `AAAA-MM`). DSpace no puede ordenar ni filtrar por ellas. |
+| Cualquier metadato | Valores que exporta la planilla cuando no hay dato o hay un error de fórmula: `#N/A`, `#REF!`, `None`, `NULL`… |
+| `dc.subject`, `dc.contributor`, `dc.creator`, `dc.language` | Un `;` en una celda sin `\|\|`: probablemente eran varios valores. |
 | Fila completa | Filas vacías. |
 
 Si su repositorio tiene campos propios registrados en DSpace, la advertencia
 sobre un término `dc.*` desconocido se puede ignorar. Los esquemas que no son
 `dc` (por ejemplo `dcterms.*` o `local.*`) no se revisan.
+
+**Error: no se encontró ningún archivo.** Si faltan *todos* los archivos del
+CSV, casi seguro la carpeta es otra. SAFBuilder no deja generar (el paquete
+quedaría vacío), abre las opciones y marca en rojo cada archivo, sugiriendo
+el nombre parecido si lo hay. Copie los archivos a la carpeta o indique la
+correcta en **Carpeta archivos**:
+
+![Ningún archivo encontrado](img/12-error-sin-archivos.png)
+
+Lo mismo pasa si el CSV no tiene ninguna columna de metadatos (`dc.title`,
+`dc.date.issued`…): los ítems quedarían sin datos.
 
 **Error: el CSV no es UTF-8.** El botón de generar queda deshabilitado. Vuelva
 a guardar el archivo como se explica en

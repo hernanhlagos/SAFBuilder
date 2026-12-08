@@ -36,7 +36,12 @@ func TestScreenshots(t *testing.T) {
 	os.RemoveAll(root)
 	t.Cleanup(func() { os.RemoveAll(root) })
 	tesis := demoFolder(t, filepath.Join(root, "Tesis2024"), "AAA_batch-metadata.csv", "metadatos.csv", nil)
-	isoDates(t, tesis) // a clean batch; Revistas keeps the sample's M/D/YYYY dates
+	isoDates(t, tesis) // a clean batch; Revistas keeps the sample's M/D/YYYY dates and #N/A
+	escaneos := filepath.Join(root, "Escaneos")
+	os.MkdirAll(escaneos, 0o755)
+	os.WriteFile(filepath.Join(escaneos, "CM46176_OPT.PDF"), []byte("x"), 0o644)
+	sinArchivos := filepath.Join(escaneos, "documentos.csv")
+	os.WriteFile(sinArchivos, []byte("filename,dc.title\nCM46176.OPT.PDF,Acta 1952\nCM46592.OPT.PDF,Acta 1953\nCM48212.OPT.PDF,Acta 1954\n"), 0o644)
 	revistas := demoFolder(t, filepath.Join(root, "Revistas"), "AAA_batch-metadata.csv", "metadatos.csv",
 		[]string{"Texas.pdf", "Utah.pdf", "Ohio.pdf"})
 	addColumn(t, revistas, "notas", "revisar")
@@ -83,6 +88,11 @@ func TestScreenshots(t *testing.T) {
 		u.setCSV(revistas)
 		u.table.Select(widget.TableCellID{Row: 39, Col: 1})   // Ohio.pdf, missing
 		u.table.ScrollTo(widget.TableCellID{Row: 45, Col: 0}) // Ohio mid-view, not at the edge
+	})
+
+	shot("12-error-sin-archivos", func(u *ui, w fyne.Window) {
+		u.setCSV(sinArchivos)
+		u.table.Select(widget.TableCellID{Row: 1, Col: 1}) // suggests CM46176_OPT.PDF
 	})
 
 	shot("04-error-utf8", func(u *ui, w fyne.Window) { u.setCSV(latin) })
@@ -171,10 +181,12 @@ func demoFolder(t *testing.T, dir, sampleCSV, csvName string, skip []string) str
 	return p
 }
 
-// isoDates rewrites the sample's M/D/YYYY (or M/D/YY) dates as YYYY-MM-DD.
+// isoDates rewrites the sample's M/D/YYYY (or M/D/YY) dates as YYYY-MM-DD
+// and empties its "None" and "#N/A" cells.
 func isoDates(t *testing.T, csv string) {
 	t.Helper()
 	b, _ := os.ReadFile(csv)
+	b = regexp.MustCompile(`,(None|#N/A)(\r?\n|,)`).ReplaceAll(b, []byte(",$2"))
 	re := regexp.MustCompile(`,(\d{1,2})/(\d{1,2})/(\d{2,4}),`)
 	out := re.ReplaceAllStringFunc(string(b), func(m string) string {
 		p := re.FindStringSubmatch(m)

@@ -834,3 +834,36 @@ func TestCellMarks(t *testing.T) {
 		t.Error("mark kept after the file appeared")
 	}
 }
+
+func TestNoFileFoundBlocksAndMarks(t *testing.T) {
+	u, _ := newTestUI(t)
+	csv := writeCSV(t, "filename,dc.title\nCM1.OPT.PDF,A\nCM2.OPT.PDF,B\n") // the folder only has a.pdf
+	u.setCSV(csv)
+	if !u.run.Disabled() || u.statusKind != widget.DangerImportance || !strings.Contains(u.status.Text, "ninguno de los 2 archivos") {
+		t.Fatalf("status = %q", u.status.Text)
+	}
+	if !u.previewCard.Visible() || len(u.tableData) != 3 {
+		t.Error("a readable CSV must stay in the preview to show what to fix")
+	}
+	if !u.options.Items[0].Open {
+		t.Error("options must open: the files folder is the likely fix")
+	}
+	cell := container.NewStack(canvas.NewRectangle(color.Transparent), widget.NewLabel(""))
+	u.updateCell(widget.TableCellID{Row: 1, Col: 1}, cell)
+	if cell.Objects[0].(*canvas.Rectangle).FillColor != withAlpha(u.themeColor(theme.ColorNameError), 0x50) {
+		t.Error("missing file must be red when none is found")
+	}
+	u.updateCell(widget.TableCellID{Row: 1, Col: 0}, cell)
+	if l := cell.Objects[1].(*widget.Label); !strings.HasPrefix(l.Text, "✗ 1") {
+		t.Errorf("row number = %q", l.Text)
+	}
+
+	// Pointing to the right folder fixes it.
+	other := t.TempDir()
+	os.WriteFile(filepath.Join(other, "CM1.OPT.PDF"), []byte("x"), 0o644)
+	u.inputDir.SetText(other)
+	u.validate()
+	if u.run.Disabled() || u.statusKind != widget.WarningImportance {
+		t.Errorf("one file found: status = %q", u.status.Text)
+	}
+}

@@ -118,3 +118,59 @@ func TestValidISODate(t *testing.T) {
 		}
 	}
 }
+
+func TestIssuesCellValues(t *testing.T) {
+	v, m := issuesOf(t, "filename,dc.title[español],dc.subject[es],dc.description,dc.contributor\n"+
+		"a.pdf,A,Arte; Música,#N/A,Pérez||Soto; Luis\n"+ // ; with || is left alone
+		"a.pdf,B,Arte,None,x\n")
+	if is, ok := m[[2]int{HeaderRow, 1}]; !ok || !strings.Contains(is.Msg, "«español» no es un código de idioma") {
+		t.Errorf("language: %+v", is)
+	}
+	if _, ok := m[[2]int{HeaderRow, 2}]; ok {
+		t.Error("[es] is a valid language")
+	}
+	if is := m[[2]int{0, 2}]; !strings.Contains(is.Msg, "sepárelos con ||") {
+		t.Errorf("semicolon: %+v", is)
+	}
+	if _, ok := m[[2]int{0, 4}]; ok {
+		t.Error("a cell already using || must not be flagged")
+	}
+	for _, row := range []int{0, 1} {
+		if is := m[[2]int{row, 3}]; !strings.Contains(is.Msg, "parece un error o un vacío") {
+			t.Errorf("placeholder row %d: %+v", row, is)
+		}
+	}
+	if is := m[[2]int{1, 0}]; !strings.Contains(is.Msg, "también está en la fila 1") {
+		t.Errorf("shared file: %+v", is)
+	}
+	for _, w := range []string{"Códigos de idioma no válidos", "2 celdas con valores como #N/A", "1 celdas usan «;»", "1 archivos se usan en más de una fila"} {
+		if !hasMsg(v.Warnings, w) {
+			t.Errorf("want %q in %v", w, v.Warnings)
+		}
+	}
+}
+
+func TestIssuesNoFileFound(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "CM1_OPT.pdf"), "")
+	csv := filepath.Join(dir, "m.csv")
+	writeFile(t, csv, "filename,dc.title\nCM1.OPT.PDF,A\nCM2.OPT.PDF,B\n")
+	v := ValidateCSV(csv, "")
+	if v.Valid() || !v.NoFilesFound || !hasMsg(v.Errors, "ninguno de los 2 archivos") {
+		t.Fatalf("errors = %v", v.Errors)
+	}
+	if hasMsg(v.Warnings, "archivos referenciados") {
+		t.Error("the error replaces the missing-files warning")
+	}
+	for _, is := range v.Issues {
+		if is.Severity != SeverityError {
+			t.Errorf("missing file must be an error when none is found: %+v", is)
+		}
+		if is.Row == 0 && !strings.Contains(is.Msg, "¿Quiso decir CM1_OPT.pdf?") {
+			t.Errorf("no suggestion: %q", is.Msg)
+		}
+		if is.Row == 1 && strings.Contains(is.Msg, "Quiso decir") {
+			t.Errorf("suggestion without a similar file: %q", is.Msg)
+		}
+	}
+}

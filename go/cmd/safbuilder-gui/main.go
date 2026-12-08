@@ -75,7 +75,7 @@ type ui struct {
 	table       *widget.Table
 	tableData   [][]string             // row 0 = headers
 	issues      map[[2]int][]saf.Issue // by {Row, Col} as saf reports them
-	rowWarned   map[int]bool           // data rows with at least one warning
+	rowMark     map[int]saf.Severity   // data rows with a warning or an error: the worst
 	cellInfo    *widget.Label          // under the table: the clicked cell in full
 	previewKey  string                 // path + mod time of the CSV shown in the table
 	logList     *widget.List
@@ -419,11 +419,24 @@ func (u *ui) validate() {
 
 	v := saf.ValidateCSV(cfg.CSVFile, cfg.InputDir)
 	if !v.Valid() {
-		if cfg.InputDir != "" && !isDir(cfg.InputDir) {
+		if cfg.InputDir != "" && !isDir(cfg.InputDir) || v.NoFilesFound {
 			u.openOptions() // the problem is in the options: show them
 		}
-		u.clearPreview()
-		u.setStatus("✗ "+strings.Join(v.Errors, "\n✗ "), widget.DangerImportance, false)
+		lines := []string{"✗ " + strings.Join(v.Errors, "\n✗ ")}
+		if v.Headers == nil {
+			u.clearPreview() // nothing readable to show
+		} else {
+			// The CSV could be read: show it, with the cells to fix.
+			u.loadPreview(cfg.CSVFile)
+			for _, w := range v.Warnings {
+				lines = append(lines, "⚠ "+w)
+			}
+			u.setIssues(v.Issues)
+			if u.hasMarks() {
+				lines = append(lines, cellsHint)
+			}
+		}
+		u.setStatus(strings.Join(lines, "\n"), widget.DangerImportance, false)
 		return
 	}
 	u.loadPreview(cfg.CSVFile)
@@ -438,8 +451,8 @@ func (u *ui) validate() {
 		lines = append(lines, "⚠ "+w)
 	}
 	u.setIssues(v.Issues)
-	if len(u.rowWarned) > 0 || u.headerWarned() {
-		lines = append(lines, "ℹ Las celdas marcadas en la vista previa muestran dónde; haga clic en una para ver el detalle.")
+	if u.hasMarks() {
+		lines = append(lines, cellsHint)
 	}
 
 	// Output folder: name, safety and whether it will be replaced.
@@ -633,7 +646,7 @@ func withMinHeight(obj fyne.CanvasObject, h float32) fyne.CanvasObject {
 func (u *ui) clearPreview() {
 	u.tableData = nil
 	u.previewKey = ""
-	u.issues, u.rowWarned = nil, nil
+	u.issues, u.rowMark = nil, nil
 	u.table.Refresh()
 	u.updatePreview()
 }
@@ -676,29 +689,47 @@ func (u *ui) loadPreview(path string) {
 
 // --- marked cells -----------------------------------------------------------------
 
+const cellsHint = "ℹ Las celdas marcadas en la vista previa muestran dónde; haga clic en una para ver el detalle."
+
 const cellHint = "Haga clic en una celda para ver su contenido completo y, si está marcada, el problema."
 
 // setIssues keeps the validation issues for the table to mark.
 func (u *ui) setIssues(list []saf.Issue) {
 	u.issues = map[[2]int][]saf.Issue{}
-	u.rowWarned = map[int]bool{}
+	u.rowMark = map[int]saf.Severity{}
 	for _, is := range list {
 		k := [2]int{is.Row, is.Col}
 		u.issues[k] = append(u.issues[k], is)
-		if is.Severity == saf.SeverityWarning && is.Row != saf.HeaderRow {
-			u.rowWarned[is.Row] = true
+		if is.Severity > saf.SeverityInfo && is.Row != saf.HeaderRow {
+			u.rowMark[is.Row] = max(u.rowMark[is.Row], is.Severity)
 		}
 	}
 	u.table.Refresh()
 }
 
-func (u *ui) headerWarned() bool {
+// hasMarks says whether a header or a row has a warning or an error.
+func (u *ui) hasMarks() bool {
+	if len(u.rowMark) > 0 {
+		return true
+	}
 	for k, list := range u.issues {
-		if k[0] == saf.HeaderRow && worst(list) == saf.SeverityWarning {
+		if k[0] == saf.HeaderRow && worst(list) > saf.SeverityInfo {
 			return true
 		}
 	}
 	return false
+}
+
+// severityMark is the symbol shown before a marked header, row number or
+// message.
+func severityMark(s saf.Severity) string {
+	switch s {
+	case saf.SeverityError:
+		return "✗ "
+	case saf.SeverityWarning:
+		return "⚠ "
+	}
+	return "ℹ "
 }
 
 // issuesAt returns what applies to a table cell: its own issues, its row's
@@ -742,8 +773,9 @@ func worst(list []saf.Issue) saf.Severity {
 	return s
 }
 
-// updateCell draws one table cell: amber behind warnings, grey for what
-// the build leaves out, and a ⚠ before a marked header or row number.
+// updateCell draws one table cell: red behind errors, amber behind
+// warnings, grey for what the build leaves out, and ✗ or ⚠ before a marked
+// header or row number.
 func (u *ui) updateCell(id widget.TableCellID, o fyne.CanvasObject) {
 	st := o.(*fyne.Container)
 	bg, l := st.Objects[0].(*canvas.Rectangle), st.Objects[1].(*widget.Label)
@@ -758,12 +790,18 @@ func (u *ui) updateCell(id widget.TableCellID, o fyne.CanvasObject) {
 
 	list := u.issuesAt(id.Row, id.Col)
 	switch {
-	case id.Col == 0 && id.Row > 0 && u.rowWarned[id.Row-1]:
-		text = "⚠ " + text
-	case len(list) > 0 && id.Col > 0 && worst(list) == saf.SeverityWarning:
-		bg.FillColor = withAlpha(u.themeColor(theme.ColorNameWarning), 0x50)
+	case id.Col == 0 && id.Row > 0:
+		if s, ok := u.rowMark[id.Row-1]; ok {
+			text = severityMark(s) + text
+		}
+	case len(list) > 0 && worst(list) > saf.SeverityInfo:
+		name := theme.ColorNameWarning
+		if worst(list) == saf.SeverityError {
+			name = theme.ColorNameError
+		}
+		bg.FillColor = withAlpha(u.themeColor(name), 0x50)
 		if id.Row == 0 {
-			text = "⚠ " + text
+			text = severityMark(worst(list)) + text
 		}
 	case len(list) > 0:
 		bg.FillColor = withAlpha(u.themeColor(theme.ColorNameDisabled), 0x28)
@@ -800,11 +838,7 @@ func (u *ui) showCell(id widget.TableCellID) {
 		where = fmt.Sprintf("Fila %d · %s: %s", id.Row, header, value)
 	}
 	for _, is := range u.issuesAt(id.Row, id.Col) {
-		mark := "⚠ "
-		if is.Severity == saf.SeverityInfo {
-			mark = "ℹ "
-		}
-		where += "\n" + mark + is.Msg
+		where += "\n" + severityMark(is.Severity) + is.Msg
 	}
 	u.cellInfo.SetText(noCR(where))
 }

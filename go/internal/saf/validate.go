@@ -15,6 +15,7 @@ type Validation struct {
 	BlankRows      int      // rows with no value at all (skipped by Build)
 	IgnoredColumns []string // headers Build does not use
 	MissingFiles   []string // referenced in the CSV but absent from the input folder
+	NoFilesFound   bool     // files are referenced but none is in the input folder
 	Issues         []Issue  // problems tied to a header, row or cell
 	Errors         []string // block the build
 	Warnings       []string // the build can run, but the user should look
@@ -76,7 +77,7 @@ func ValidateCSV(path, inputDir string) Validation {
 		v.Errors = append(v.Errors, "Falta la columna obligatoria 'filename' o 'bitstream'.")
 	}
 	if !hasMeta {
-		v.Warnings = append(v.Warnings, "No se detectaron columnas de metadatos (ej: dc.title). El paquete SAF estará vacío de metadatos.")
+		v.Errors = append(v.Errors, "El CSV no tiene columnas de metadatos (ej: dc.title): los ítems quedarían sin datos. Agregue al menos una columna dc.title.")
 	}
 	if len(v.IgnoredColumns) > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf("Columnas que se ignorarán (no son metadatos schema.elemento): %s.", listNames(v.IgnoredColumns)))

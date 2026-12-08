@@ -204,3 +204,17 @@ func TestIssuesUnsafeCells(t *testing.T) {
 		t.Errorf("errors = %v", v.Errors)
 	}
 }
+
+func TestIssuesNoTitleColumn(t *testing.T) {
+	v, _ := issuesOf(t, "filename,dc.date.issued\na.pdf,2024-01-01\n")
+	if !v.Valid() || !hasMsg(v.Warnings, "no tiene columna dc.title") {
+		t.Errorf("warnings = %v", v.Warnings)
+	}
+	// dc.title.alternative is not a title; a title in any language is.
+	if v, _ = issuesOf(t, "filename,dc.title.alternative\na.pdf,A\n"); !hasMsg(v.Warnings, "no tiene columna dc.title") {
+		t.Errorf("alternative only: %v", v.Warnings)
+	}
+	if v, _ = issuesOf(t, "filename,dc.title[es]\na.pdf,A\n"); hasMsg(v.Warnings, "no tiene columna dc.title") {
+		t.Errorf("dc.title[es] is a title column: %v", v.Warnings)
+	}
+}

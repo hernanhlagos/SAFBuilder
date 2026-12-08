@@ -256,6 +256,10 @@ func (v *Validation) checkRows(data *CSVData, kinds []columnKind) {
 	if untitled > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf("%d filas sin dc.title.", untitled))
 	}
+	// Without any metadata column the CSV is already an error.
+	if len(titleCols) == 0 && len(isMeta) > 0 {
+		v.Warnings = append(v.Warnings, "El CSV no tiene columna dc.title: los ítems aparecerán como «Sin título» en DSpace.")
+	}
 	if badDates > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf("%d fechas no usan el formato AAAA-MM-DD (%s).", badDates, example))
 	}

@@ -254,7 +254,7 @@ Qué se revisa en cada lugar:
 |---|---|
 | Encabezado | Términos `dc.*` que DSpace no trae por defecto (`dc.titel`, `dc.date.issud`, `dc.coverage` sin calificador), códigos de idioma inválidos (`dc.title[español]`), encabezados repetidos y columnas que se ignorarán. |
 | Columna de archivos | Archivos que no están en la carpeta (si hay uno con nombre parecido, lo sugiere: «¿Quiso decir CM46176_OPT.PDF?»), el mismo archivo dos veces en una celda o en dos filas, y rutas que salen de la carpeta (`../`). |
-| `dc.title` | Filas sin título. |
+| `dc.title` | Filas sin título. Si falta la columna completa, lo avisa el recuadro de estado: los ítems aparecerían como «Sin título» en DSpace. |
 | `dc.date.*` | Fechas que no están en formato `AAAA-MM-DD` (también se aceptan `AAAA` y `AAAA-MM`). DSpace no puede ordenar ni filtrar por ellas. |
 | Cualquier metadato | Valores que exporta la planilla cuando no hay dato o hay un error de fórmula: `#N/A`, `#REF!`, `None`, `NULL`… |
 | `dc.subject`, `dc.contributor`, `dc.creator`, `dc.language` | Un `;` en una celda sin `\|\|`: probablemente eran varios valores. |

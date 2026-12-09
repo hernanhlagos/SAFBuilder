@@ -73,8 +73,11 @@ type ui struct {
 	editable                                 []fyne.Disableable
 
 	table       *widget.Table
-	tableData   [][]string // row 0 = headers
-	previewKey  string     // path + mod time of the CSV shown in the table
+	tableData   [][]string             // row 0 = headers
+	issues      map[[2]int][]saf.Issue // by {Row, Col} as saf reports them
+	rowMark     map[int]saf.Severity   // data rows with a warning or an error: the worst
+	cellInfo    *widget.Label          // under the table: the clicked cell in full
+	previewKey  string                 // path + mod time of the CSV shown in the table
 	logList     *widget.List
 	logLines    []string
 	validateDue *time.Timer
@@ -155,19 +158,14 @@ func (u *ui) build() fyne.CanvasObject {
 			// The template text gives cells a sensible default width.
 			l := widget.NewLabel("Texto de ejemplo")
 			l.Truncation = fyne.TextTruncateEllipsis
-			return l
+			return container.NewStack(canvas.NewRectangle(color.Transparent), l)
 		},
-		func(id widget.TableCellID, o fyne.CanvasObject) {
-			l := o.(*widget.Label)
-			row := u.tableData[id.Row]
-			text := ""
-			if id.Col < len(row) {
-				text = row[id.Col]
-			}
-			l.TextStyle = fyne.TextStyle{Bold: id.Row == 0}
-			l.SetText(oneLine(text))
-		},
+		u.updateCell,
 	)
+	u.table.OnSelected = u.showCell
+	u.cellInfo = widget.NewLabel("")
+	u.cellInfo.Wrapping = fyne.TextWrapWord
+	u.cellInfo.TextStyle = fyne.TextStyle{Italic: true}
 
 	u.logList = widget.NewList(
 		func() int { return len(u.logLines) },
@@ -182,7 +180,7 @@ func (u *ui) build() fyne.CanvasObject {
 
 	// The preview takes all the room left; until there is a CSV to show,
 	// a drop zone says what to do first.
-	u.previewCard = widget.NewCard("", "Vista previa del CSV", u.table)
+	u.previewCard = widget.NewCard("", "Vista previa del CSV", container.NewBorder(nil, u.cellInfo, nil, nil, u.table))
 	u.dropZone = newDropZone(pickCSV)
 	u.updatePreview()
 
@@ -421,11 +419,24 @@ func (u *ui) validate() {
 
 	v := saf.ValidateCSV(cfg.CSVFile, cfg.InputDir)
 	if !v.Valid() {
-		if cfg.InputDir != "" && !isDir(cfg.InputDir) {
+		if cfg.InputDir != "" && !isDir(cfg.InputDir) || v.NoFilesFound {
 			u.openOptions() // the problem is in the options: show them
 		}
-		u.clearPreview()
-		u.setStatus("✗ "+strings.Join(v.Errors, "\n✗ "), widget.DangerImportance, false)
+		lines := []string{"✗ " + strings.Join(v.Errors, "\n✗ ")}
+		if v.Headers == nil {
+			u.clearPreview() // nothing readable to show
+		} else {
+			// The CSV could be read: show it, with the cells to fix.
+			u.loadPreview(cfg.CSVFile)
+			for _, w := range v.Warnings {
+				lines = append(lines, "⚠ "+w)
+			}
+			u.setIssues(v.Issues)
+			if u.hasMarks() {
+				lines = append(lines, cellsHint)
+			}
+		}
+		u.setStatus(strings.Join(lines, "\n"), widget.DangerImportance, false)
 		return
 	}
 	u.loadPreview(cfg.CSVFile)
@@ -438,6 +449,10 @@ func (u *ui) validate() {
 	lines = append(lines, fmt.Sprintf("CSV válido [%s]: %d columnas, %d filas%s.", v.Charset, len(v.Headers), v.Rows-v.BlankRows, files))
 	for _, w := range v.Warnings {
 		lines = append(lines, "⚠ "+w)
+	}
+	u.setIssues(v.Issues)
+	if u.hasMarks() {
+		lines = append(lines, cellsHint)
 	}
 
 	// Output folder: name, safety and whether it will be replaced.
@@ -631,6 +646,7 @@ func withMinHeight(obj fyne.CanvasObject, h float32) fyne.CanvasObject {
 func (u *ui) clearPreview() {
 	u.tableData = nil
 	u.previewKey = ""
+	u.issues, u.rowMark = nil, nil
 	u.table.Refresh()
 	u.updatePreview()
 }
@@ -664,9 +680,167 @@ func (u *ui) loadPreview(path string) {
 	}
 	u.tableData = rows
 	u.previewKey = key
+	u.table.UnselectAll()
+	u.cellInfo.SetText(cellHint)
 	u.updatePreview()
 	u.table.ScrollToTop()
 	u.table.Refresh()
+}
+
+// --- marked cells -----------------------------------------------------------------
+
+const cellsHint = "ℹ Las celdas marcadas en la vista previa muestran dónde; haga clic en una para ver el detalle."
+
+const cellHint = "Haga clic en una celda para ver su contenido completo y, si está marcada, el problema."
+
+// setIssues keeps the validation issues for the table to mark.
+func (u *ui) setIssues(list []saf.Issue) {
+	u.issues = map[[2]int][]saf.Issue{}
+	u.rowMark = map[int]saf.Severity{}
+	for _, is := range list {
+		k := [2]int{is.Row, is.Col}
+		u.issues[k] = append(u.issues[k], is)
+		if is.Severity > saf.SeverityInfo && is.Row != saf.HeaderRow {
+			u.rowMark[is.Row] = max(u.rowMark[is.Row], is.Severity)
+		}
+	}
+	u.table.Refresh()
+}
+
+// hasMarks says whether a header or a row has a warning or an error.
+func (u *ui) hasMarks() bool {
+	if len(u.rowMark) > 0 {
+		return true
+	}
+	for k, list := range u.issues {
+		if k[0] == saf.HeaderRow && worst(list) > saf.SeverityInfo {
+			return true
+		}
+	}
+	return false
+}
+
+// severityMark is the symbol shown before a marked header, row number or
+// message.
+func severityMark(s saf.Severity) string {
+	switch s {
+	case saf.SeverityError:
+		return "✗ "
+	case saf.SeverityWarning:
+		return "⚠ "
+	}
+	return "ℹ "
+}
+
+// issuesAt returns what applies to a table cell: its own issues, its row's
+// (blank row) and, below the header, its column's when the column is
+// ignored. Table row 0 is the header and column 0 the row number.
+func (u *ui) issuesAt(row, col int) []saf.Issue {
+	if u.issues == nil {
+		return nil
+	}
+	r, c := row-1, col-1
+	if row == 0 {
+		r = saf.HeaderRow
+	}
+	var out []saf.Issue
+	if col == 0 {
+		if row > 0 {
+			// The row number sums up its row, left to right.
+			for c := saf.WholeRow; c < len(u.tableData[0]); c++ {
+				out = append(out, u.issues[[2]int{r, c}]...)
+			}
+		}
+		return out
+	}
+	out = append(out, u.issues[[2]int{r, c}]...)
+	if row > 0 {
+		out = append(out, u.issues[[2]int{r, saf.WholeRow}]...)
+		for _, is := range u.issues[[2]int{saf.HeaderRow, c}] {
+			if is.Severity == saf.SeverityInfo {
+				out = append(out, is)
+			}
+		}
+	}
+	return out
+}
+
+func worst(list []saf.Issue) saf.Severity {
+	s := saf.SeverityInfo
+	for _, is := range list {
+		s = max(s, is.Severity)
+	}
+	return s
+}
+
+// updateCell draws one table cell: red behind errors, amber behind
+// warnings, grey for what the build leaves out, and ✗ or ⚠ before a marked
+// header or row number.
+func (u *ui) updateCell(id widget.TableCellID, o fyne.CanvasObject) {
+	st := o.(*fyne.Container)
+	bg, l := st.Objects[0].(*canvas.Rectangle), st.Objects[1].(*widget.Label)
+	row := u.tableData[id.Row]
+	text := ""
+	if id.Col < len(row) {
+		text = oneLine(row[id.Col])
+	}
+	l.TextStyle = fyne.TextStyle{Bold: id.Row == 0}
+	l.Importance = widget.MediumImportance
+	bg.FillColor = color.Transparent
+
+	list := u.issuesAt(id.Row, id.Col)
+	switch {
+	case id.Col == 0 && id.Row > 0:
+		if s, ok := u.rowMark[id.Row-1]; ok {
+			text = severityMark(s) + text
+		}
+	case len(list) > 0 && worst(list) > saf.SeverityInfo:
+		name := theme.ColorNameWarning
+		if worst(list) == saf.SeverityError {
+			name = theme.ColorNameError
+		}
+		bg.FillColor = withAlpha(u.themeColor(name), 0x50)
+		if id.Row == 0 {
+			text = severityMark(worst(list)) + text
+		}
+	case len(list) > 0:
+		bg.FillColor = withAlpha(u.themeColor(theme.ColorNameDisabled), 0x28)
+		l.Importance = widget.LowImportance
+	}
+	bg.Refresh()
+	l.SetText(text)
+}
+
+// showCell writes the clicked cell in full under the table, with the
+// problems found there.
+func (u *ui) showCell(id widget.TableCellID) {
+	if id.Row >= len(u.tableData) {
+		return
+	}
+	header := ""
+	if id.Col < len(u.tableData[0]) {
+		header = u.tableData[0][id.Col]
+	}
+	var where string
+	switch {
+	case id.Row == 0:
+		where = fmt.Sprintf("Columna %d: %s", id.Col, header)
+	case id.Col == 0:
+		where = fmt.Sprintf("Fila %d", id.Row)
+	default:
+		value := ""
+		if row := u.tableData[id.Row]; id.Col < len(row) {
+			value = row[id.Col]
+		}
+		if value == "" {
+			value = "(vacía)"
+		}
+		where = fmt.Sprintf("Fila %d · %s: %s", id.Row, header, value)
+	}
+	for _, is := range u.issuesAt(id.Row, id.Col) {
+		where += "\n" + severityMark(is.Severity) + is.Msg
+	}
+	u.cellInfo.SetText(noCR(where))
 }
 
 // --- build -------------------------------------------------------------------------

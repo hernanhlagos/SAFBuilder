@@ -220,15 +220,60 @@ recuadro de estado indica qué hacer:
 | Rojo ✗ | Hay un error que impide generar | No |
 
 **Todo correcto.** La planilla es UTF-8, tiene columna de archivos, columnas
-de metadatos y todos los archivos referenciados existen:
+de metadatos que DSpace reconoce, fechas en formato `AAAA-MM-DD` y todos los
+archivos referenciados existen:
 
 ![CSV válido, estado en verde](img/02-csv-valido.png)
 
 **Con advertencias.** Se puede generar, pero revise el aviso. En este ejemplo
-faltan tres PDF (esos ítems se crearán sin archivo) y la columna `notas` se
-ignorará porque no es un metadato:
+faltan tres PDF (esos ítems se crearán sin archivo), la columna `notas` se
+ignorará porque no es un metadato y las fechas están escritas como
+`12/14/1819`:
 
 ![CSV con advertencias, estado en naranja](img/03-advertencias.png)
+
+#### Celdas marcadas en la vista previa
+
+La vista previa marca dónde está cada problema:
+
+- **Fondo rojo:** la celda tiene un error que impide generar.
+- **Fondo ámbar:** la celda o el encabezado tiene una advertencia.
+- **✗ o ⚠ junto al número de fila:** esa fila tiene al menos un error o una
+  advertencia (útil cuando la celda marcada queda fuera de la vista).
+- **Texto gris:** columnas que se ignorarán y filas vacías que se omitirán.
+
+Haga clic en cualquier celda para ver, bajo la tabla, su contenido completo
+y el problema encontrado. Un clic en el número de fila resume todos los
+problemas de esa fila:
+
+![Celda marcada: falta Ohio.pdf](img/11-celda-marcada.png)
+
+Qué se revisa en cada lugar:
+
+| Dónde | Qué se marca |
+|---|---|
+| Encabezado | Términos `dc.*` que DSpace no trae por defecto (`dc.titel`, `dc.date.issud`, `dc.coverage` sin calificador), códigos de idioma inválidos (`dc.title[español]`), encabezados repetidos y columnas que se ignorarán. |
+| Columna de archivos | Archivos que no están en la carpeta (si hay uno con nombre parecido, lo sugiere: «¿Quiso decir CM46176_OPT.PDF?»), el mismo archivo dos veces en una celda o en dos filas, y rutas que salen de la carpeta (`../`). |
+| `dc.title` | Filas sin título. Si falta la columna completa, lo avisa el recuadro de estado: los ítems aparecerían como «Sin título» en DSpace. |
+| `dc.date.*` | Fechas que no están en formato `AAAA-MM-DD` (también se aceptan `AAAA` y `AAAA-MM`). DSpace no puede ordenar ni filtrar por ellas. |
+| Cualquier metadato | Valores que exporta la planilla cuando no hay dato o hay un error de fórmula: `#N/A`, `#REF!`, `None`, `NULL`… |
+| `dc.subject`, `dc.contributor`, `dc.creator`, `dc.language` | Un `;` en una celda sin `\|\|`: probablemente eran varios valores. |
+| Fila completa | Filas vacías. |
+
+Si su repositorio tiene campos propios registrados en DSpace, la advertencia
+sobre un término `dc.*` desconocido se puede ignorar. Los esquemas que no son
+`dc` (por ejemplo `dcterms.*` o `local.*`) no se revisan.
+
+**Error: no se encontró ningún archivo.** Si faltan *todos* los archivos del
+CSV, casi seguro la carpeta es otra. SAFBuilder no deja generar (el paquete
+quedaría vacío), abre las opciones y marca en rojo cada archivo, sugiriendo
+el nombre parecido si lo hay. Copie los archivos a la carpeta o indique la
+correcta en **Carpeta archivos**:
+
+![Ningún archivo encontrado](img/12-error-sin-archivos.png)
+
+Lo mismo pasa si el CSV no tiene ninguna columna de metadatos (`dc.title`,
+`dc.date.issued`…): los ítems quedarían sin datos.
 
 **Error: el CSV no es UTF-8.** El botón de generar queda deshabilitado. Vuelva
 a guardar el archivo como se explica en
@@ -344,6 +389,17 @@ borre sus archivos:
   anterior.
 
 SAFBuilder nunca modifica el CSV ni los archivos originales: solo los copia.
+
+**Planillas de otras personas.** Un CSV o un `.tgz` recibido no puede meter
+en el paquete otros archivos de su computador ni del servidor DSpace:
+
+- Solo se copian archivos de la carpeta de archivos. Una celda con `..`, una
+  ruta completa (`/Users/…`, `C:\…`) o un acceso directo que apunte fuera se
+  marca en rojo y no se copia.
+- Los saltos de línea y tabuladores dentro de los parámetros de archivo o de
+  las colecciones se rechazan: podrían agregar instrucciones al paquete.
+- De un `.tgz` solo se extraen nombres de archivo simples, hasta 8 GB por
+  archivo comprimido.
 
 ---
 

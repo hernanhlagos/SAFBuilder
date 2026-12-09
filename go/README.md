@@ -85,6 +85,8 @@ cd cmd/safbuilder-gui && fyne package --os darwin --release   # or windows / lin
 
 The macOS and Windows builds are not code-signed, so the first launch shows
 the usual "unidentified developer" / SmartScreen warning.
+Each release also carries `SHA256SUMS`; check a download with
+`sha256sum -c SHA256SUMS --ignore-missing` (macOS: `shasum -a 256 -c`).
 
 ## Tests
 
@@ -118,6 +120,19 @@ Build empties the output folder before writing. To make that safe:
   `item_NNN` folders (a previous package). Any other folder is left alone
   and the build stops with an error. The desktop app also asks before
   replacing a previous package.
+
+A CSV or `.tgz` from someone else cannot reach other files of the computer
+or of the DSpace server:
+
+- Files are only read from the input folder: names with `..`, absolute paths
+  and symbolic links leading outside it are skipped (and are an error in the
+  desktop app's validation).
+- Line breaks and tabs are refused in `contents` parameters and collection
+  handles, so a cell cannot add a line such as `../../etc/passwd` to the
+  `contents` file (old DSpace versions follow it, CVE-2022-31195).
+- From a `.tgz`, only plain file names are extracted (no `/`, `\`, `:` or
+  control characters), and one archive may extract at most 8 GB.
+- Characters XML does not allow are dropped from metadata values.
 
 ## Differences from the Java version
 

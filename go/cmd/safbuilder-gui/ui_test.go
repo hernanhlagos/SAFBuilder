@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
@@ -770,5 +773,97 @@ func TestCleanBuildKeepsLogClosed(t *testing.T) {
 	}
 	if len(u.logLines) == 0 {
 		t.Error("the log must still be filled")
+	}
+}
+
+func TestCellMarks(t *testing.T) {
+	u, _ := newTestUI(t)
+	// Row 1 fine; row 2 misses b.pdf and has a bad date; row 3 is blank.
+	u.setCSV(writeCSV(t, "filename,dc.title,dc.date.issued,notas\na.pdf,A,2024-01-01,x\nb.pdf,B,3/12/24,y\n,,,\n"))
+	if !strings.Contains(u.status.Text, "Las celdas marcadas") {
+		t.Errorf("status = %q", u.status.Text)
+	}
+	draw := func(row, col int) (*canvas.Rectangle, *widget.Label) {
+		cell := container.NewStack(canvas.NewRectangle(color.Transparent), widget.NewLabel(""))
+		u.updateCell(widget.TableCellID{Row: row, Col: col}, cell)
+		return cell.Objects[0].(*canvas.Rectangle), cell.Objects[1].(*widget.Label)
+	}
+	amber := withAlpha(u.themeColor(theme.ColorNameWarning), 0x50)
+	if bg, _ := draw(2, 1); bg.FillColor != amber {
+		t.Error("missing file cell not amber")
+	}
+	if bg, _ := draw(2, 3); bg.FillColor != amber {
+		t.Error("bad date cell not amber")
+	}
+	if bg, _ := draw(1, 1); bg.FillColor != color.Transparent {
+		t.Error("clean cell marked")
+	}
+	if _, l := draw(2, 0); !strings.HasPrefix(l.Text, "⚠ 2") {
+		t.Errorf("row number = %q", l.Text)
+	}
+	if _, l := draw(0, 4); l.Importance != widget.LowImportance || strings.HasPrefix(l.Text, "⚠") {
+		t.Errorf("ignored header = %q (%v)", l.Text, l.Importance)
+	}
+	if _, l := draw(1, 4); l.Importance != widget.LowImportance {
+		t.Error("ignored column cells must be grey")
+	}
+	if _, l := draw(3, 2); l.Importance != widget.LowImportance {
+		t.Error("blank row must be grey")
+	}
+
+	if !strings.Contains(u.cellInfo.Text, "Haga clic") {
+		t.Errorf("hint = %q", u.cellInfo.Text)
+	}
+	u.showCell(widget.TableCellID{Row: 2, Col: 1})
+	if !strings.Contains(u.cellInfo.Text, "Fila 2 · filename: b.pdf") || !strings.Contains(u.cellInfo.Text, "No se encontró b.pdf") {
+		t.Errorf("cell info = %q", u.cellInfo.Text)
+	}
+	u.showCell(widget.TableCellID{Row: 2, Col: 0})
+	if !strings.Contains(u.cellInfo.Text, "b.pdf") || !strings.Contains(u.cellInfo.Text, "3/12/24") {
+		t.Errorf("row summary = %q", u.cellInfo.Text)
+	}
+	u.showCell(widget.TableCellID{Row: 1, Col: 2})
+	if u.cellInfo.Text != "Fila 1 · dc.title: A" {
+		t.Errorf("clean cell info = %q", u.cellInfo.Text)
+	}
+
+	// Copying the file in clears its mark.
+	os.WriteFile(filepath.Join(filepath.Dir(u.csvPath.Text), "b.pdf"), []byte("B"), 0o644)
+	u.validate()
+	if bg, _ := draw(2, 1); bg.FillColor != color.Transparent {
+		t.Error("mark kept after the file appeared")
+	}
+}
+
+func TestNoFileFoundBlocksAndMarks(t *testing.T) {
+	u, _ := newTestUI(t)
+	csv := writeCSV(t, "filename,dc.title\nCM1.OPT.PDF,A\nCM2.OPT.PDF,B\n") // the folder only has a.pdf
+	u.setCSV(csv)
+	if !u.run.Disabled() || u.statusKind != widget.DangerImportance || !strings.Contains(u.status.Text, "ninguno de los 2 archivos") {
+		t.Fatalf("status = %q", u.status.Text)
+	}
+	if !u.previewCard.Visible() || len(u.tableData) != 3 {
+		t.Error("a readable CSV must stay in the preview to show what to fix")
+	}
+	if !u.options.Items[0].Open {
+		t.Error("options must open: the files folder is the likely fix")
+	}
+	cell := container.NewStack(canvas.NewRectangle(color.Transparent), widget.NewLabel(""))
+	u.updateCell(widget.TableCellID{Row: 1, Col: 1}, cell)
+	if cell.Objects[0].(*canvas.Rectangle).FillColor != withAlpha(u.themeColor(theme.ColorNameError), 0x50) {
+		t.Error("missing file must be red when none is found")
+	}
+	u.updateCell(widget.TableCellID{Row: 1, Col: 0}, cell)
+	if l := cell.Objects[1].(*widget.Label); !strings.HasPrefix(l.Text, "✗ 1") {
+		t.Errorf("row number = %q", l.Text)
+	}
+
+	// Pointing to the right folder fixes it.
+	other := t.TempDir()
+	os.WriteFile(filepath.Join(other, "CM1.OPT.PDF"), []byte("x"), 0o644)
+	u.inputDir.SetText(other)
+	u.validate()
+	if u.run.Disabled() || u.statusKind != widget.WarningImportance {
+		t.Errorf("one file found: status = %q", u.status.Text)
 	}
 }
